@@ -23,6 +23,13 @@ def test_company_rejects_unknown_ats():
         Company(id="a", name="A", ats="taleo", board="b", cities=["pune"], tier="normal")
 
 
+def test_company_cities_are_normalised_to_lowercase():
+    c = Company(
+        id="a", name="A", ats="lever", board="b", cities=[" Pune", "BANGALORE"], tier="normal"
+    )
+    assert c.cities == ["pune", "bangalore"]
+
+
 def test_company_id_longer_than_50_chars_is_rejected():
     # watch:{id} must fit in Telegram's 64-byte callback data
     with pytest.raises(ValidationError):

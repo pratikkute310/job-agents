@@ -2,7 +2,9 @@
 
 from datetime import time
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
+
+from jobagents.domain.location import normalise_city_names
 
 
 class Profile(BaseModel):
@@ -24,3 +26,9 @@ class Profile(BaseModel):
     quiet_end: time = time(7, 0)
     # Resume name -> path relative to the config root.
     resumes: dict[str, str]
+
+    @field_validator("target_cities")
+    @classmethod
+    def _normalise_target_cities(cls, value: list[str]) -> list[str]:
+        # "Bangalore" must find the same aliases (Bengaluru, BLR) as "bangalore".
+        return normalise_city_names(value)

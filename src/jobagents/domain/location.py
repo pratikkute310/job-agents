@@ -17,6 +17,11 @@ _REMOTE = re.compile(r"\bremote\b", re.IGNORECASE)
 _INDIA = re.compile(r"\bindia\b", re.IGNORECASE)
 
 
+def normalise_city_names(cities: list[str]) -> list[str]:
+    """Canonical form for city names typed by hand: trimmed, lowercase, blanks dropped."""
+    return [c.strip().lower() for c in cities if c.strip()]
+
+
 def _alias_pattern(city: str) -> re.Pattern[str]:
     aliases = CITY_ALIASES.get(city, [city])
     return re.compile(r"\b(?:" + "|".join(re.escape(a) for a in aliases) + r")\b", re.IGNORECASE)

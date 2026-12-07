@@ -8,13 +8,13 @@ import boto3
 
 
 def read_text(uri: str) -> str:
-    """Read a UTF-8 file from a local path or an `s3://bucket/key` URI."""
+    """Read a UTF-8 file (with or without the BOM Excel adds) from a local path or `s3://bucket/key`."""
     if uri.startswith("s3://"):
         parsed = urlparse(uri)
         body = boto3.client("s3").get_object(Bucket=parsed.netloc, Key=parsed.path.lstrip("/"))
         data: bytes = body["Body"].read()
-        return data.decode("utf-8")
-    return Path(uri).read_text(encoding="utf-8")
+        return data.decode("utf-8-sig")
+    return Path(uri).read_text(encoding="utf-8-sig")
 
 
 @cache

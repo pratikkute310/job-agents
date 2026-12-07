@@ -26,6 +26,12 @@ def test_companies_csv_splits_cities_but_not_the_workday_board():
     assert by_id["databricks"].search == ""
 
 
+def test_companies_csv_saved_by_excel_with_a_bom_loads(tmp_path):
+    csv_text = "id,name,ats,board,cities,tier,search\nacme,Acme,lever,acme,pune,watchlist,\n"
+    (tmp_path / "companies.csv").write_bytes(b"\xef\xbb\xbf" + csv_text.encode())
+    assert [c.id for c in load_companies(str(tmp_path))] == ["acme"]
+
+
 def test_profile_quiet_hours_are_times():
     p = load_profile(str(EXAMPLES))
     assert (p.quiet_start, p.quiet_end) == (time(23, 0), time(7, 0))

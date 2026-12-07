@@ -6,6 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from jobagents.domain.location import normalise_city_names
+
 AtsName = Literal["greenhouse", "lever", "ashby", "smartrecruiters", "workday"]
 Tier = Literal["watchlist", "normal"]
 
@@ -25,6 +27,11 @@ class Company(BaseModel):
     tier: Tier
     # Optional search text sent to the platform (Workday only).
     search: str = ""
+
+    @field_validator("cities")
+    @classmethod
+    def _normalise_cities(cls, value: list[str]) -> list[str]:
+        return normalise_city_names(value)
 
 
 class RawJob(BaseModel):
