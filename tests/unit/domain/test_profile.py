@@ -1,0 +1,14 @@
+from jobagents.domain.location import match_city
+from jobagents.domain.profile import Profile
+
+
+def test_capitalised_target_city_still_matches_its_aliases():
+    p = Profile(
+        target_cities=["Bangalore", " Pune "],
+        title_include=[],
+        title_exclude=[],
+        my_years=3,
+        resumes={},
+    )
+    assert match_city("Bengaluru, Karnataka, India", p.target_cities, False) == "bangalore"
+    assert match_city("Pune, India", p.target_cities, False) == "pune"
