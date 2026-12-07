@@ -24,16 +24,31 @@ The app itself also ignores every chat except yours (it checks your chat id).
 ## 3. Get your chat id
 
 1. Open your bot (`t.me/<your bot username>`), press **Start**, and send it any message, for example `hi`.
-2. In PowerShell, run this. It asks for the token without showing it or saving it in history:
+2. Copy **only the token**: in BotFather's message, click the token (it's in monospace); Telegram copies just that and shows "Copied".
+3. In PowerShell, read the token without showing it or saving it in history. Paste once (right-click or Ctrl+V), then press Enter:
 
    ```powershell
-   $token = [System.Net.NetworkCredential]::new("", (Read-Host "Paste bot token" -AsSecureString)).Password
+   $token = [System.Net.NetworkCredential]::new("", (Read-Host "Paste bot token" -AsSecureString)).Password.Trim()
+   "Length: $($token.Length)"; $token -match '^\d+:[A-Za-z0-9_-]{30,}$'
+   ```
+
+   Expect a length of about 46 and `True`. Anything else means extra text was pasted; run the first line again.
+
+4. Check the token works. This prints your bot's username:
+
+   ```powershell
+   (Invoke-RestMethod "https://api.telegram.org/bot$token/getMe").result | Select-Object id, username
+   ```
+
+5. Get your chat id. Type the command exactly as written: `id` is the column name, not a placeholder.
+
+   ```powershell
    (Invoke-RestMethod "https://api.telegram.org/bot$token/getUpdates").result.message.chat | Select-Object id, first_name -Unique
    ```
 
-3. Note the `id` (a positive number for a private chat). That's your **chat id**.
+   The `id` it prints (a positive number for a private chat) is your **chat id**. It's your own Telegram user id, so it differs from the bot's id that `getMe` printed (the number at the start of the token).
 
-**Empty result?** Send the bot another message and run the second line again. (`getUpdates` only works while no webhook is set; we set the webhook later, in Phase 1 Task 17.)
+**Error `404 Not Found`?** The token text is wrong (usually extra characters pasted); redo step 3. **`401 Unauthorized`?** The token was revoked or mistyped. **Empty result?** Send the bot another message and run step 5 again. (`getUpdates` only works while no webhook is set; we set the webhook later, in Phase 1 Task 17.)
 
 ## 4. Test that the bot can reach you
 
