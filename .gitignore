@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv
+
+# Secrets and personal data — never commit
+.env
+.env.*
+!.env.example
+config/local/
+
+# Embedding model caches
+.models/
+local_cache/
+fastembed_cache/
+
+# Terraform (keep .terraform.lock.hcl committed)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+
+# Node (dashboard, later phases)
+node_modules/
+.next/
+
+# Misc
+out.json
+.DS_Store
+Thumbs.db
