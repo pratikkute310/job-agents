@@ -1,0 +1,92 @@
+[project]
+name = "jobagents"
+version = "0.1.0"
+description = "Multi-agent job-search assistant: instant job alerts, grounded resume tailoring and human-approved outreach."
+readme = "README.md"
+authors = [
+    { name = "Pratik_Kute" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "boto3>=1.44",
+    "fastembed>=0.9",
+    "httpx>=0.29",
+    "numpy>=2.5",
+    "pydantic>=2.14",
+    "pydantic-settings>=2.16",
+    "pyyaml>=6.0.4",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "import-linter>=2.17",
+    "moto[dynamodb,s3,sqs,ssm]>=5.2",
+    "mypy>=2.4",
+    "poethepoet>=0.49.0",
+    "pre-commit>=4.7",
+    "pytest>=9.2",
+    "pytest-asyncio>=1.5",
+    "respx>=0.23",
+    "ruff>=0.17",
+    "types-pyyaml>=6.0.12",
+]
+
+[tool.uv]
+# The uv cache (C:) and this project (D:) are on different drives, so hardlinks fail
+link-mode = "copy"
+
+# Task runner: `uv run poe <task>`, e.g. `uv run poe check` before every push
+[tool.poe.tasks]
+lint = "ruff check ."
+format = "ruff format ."
+format-check = "ruff format --check ."
+typecheck = "mypy src"
+layers = "lint-imports"
+test = "pytest"
+test-slow = "pytest -m slow"
+check = ["lint", "format-check", "typecheck", "layers", "test"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = ["slow: needs network or a model download; run with -m slow"]
+# importlib mode: test files in different folders may share a name (unit vs integration)
+addopts = "--import-mode=importlib -m 'not slow'"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+# The plans in docs/ hold illustrative code snippets, not code to lint
+extend-exclude = ["docs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "ASYNC"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+ignore_missing_imports = true
+plugins = ["pydantic.mypy"]
+
+# Layered architecture, enforced in CI by `lint-imports`.
+# A package may import from layers below it, never above. Packages joined by `|` are
+# siblings and must not import each other. See docs/architecture/project-structure.md.
+[tool.importlinter]
+root_package = "jobagents"
+
+[[tool.importlinter.contracts]]
+name = "Layered architecture"
+type = "layers"
+layers = [
+    "jobagents.handlers | jobagents.mcp_server",
+    "jobagents.agents",
+    "jobagents.ingestion | jobagents.alerts | jobagents.rag",
+    "jobagents.storage | jobagents.ml | jobagents.llm",
+    "jobagents.integrations",
+    "jobagents.domain | jobagents.core",
+]
