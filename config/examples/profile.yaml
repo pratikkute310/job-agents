@@ -1,0 +1,26 @@
+# Example profile: committed to git, used by tests and the staging stack.
+# Your real profile goes in config/local/profile.yaml (git-ignored),
+# and in prod it is uploaded to the private S3 config bucket.
+
+target_cities: [pune, bangalore, hyderabad]
+include_remote_india: false
+
+# A job title must contain one of these (case-insensitive) to be considered
+title_include: [python, backend, "ai engineer", "ml engineer", genai, llm]
+# ...and none of these
+title_exclude: [intern, principal, director, sales, android, ios]
+
+my_years: 3
+max_years_gap: 2          # drop jobs asking for more than my_years + this
+
+# Cosine similarity between job text and your best resume
+instant_min_similarity: 0.60   # at or above: instant Telegram alert
+digest_min_similarity: 0.45    # at or above: goes into the twice-daily digest
+
+timezone: Asia/Kolkata
+quiet_start: "23:00"      # instant alerts become digest items until quiet_end
+quiet_end: "07:00"
+
+# name -> path relative to the config root
+resumes:
+  backend: resumes/backend.txt

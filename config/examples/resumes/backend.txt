@@ -1,0 +1,18 @@
+Example Candidate
+Backend / AI Engineer, 3 years of experience. Pune, India.
+
+SUMMARY
+Backend engineer building Python services and LLM-powered features on AWS.
+
+SKILLS
+Python, FastAPI, Django, PostgreSQL, Redis, AWS (Lambda, SQS, DynamoDB, S3), Docker,
+Terraform, GitHub Actions, LangChain, LangGraph, RAG, pgvector, REST APIs, pytest.
+
+EXPERIENCE
+Software Engineer, Example Tech Pvt Ltd, Pune (2023 - present)
+- Built FastAPI microservices on AWS Lambda and SQS processing 2M events per day.
+- Added a RAG search feature with pgvector and LangChain that cut support tickets by 20%.
+- Wrote Terraform modules and GitHub Actions pipelines for staging and prod.
+
+EDUCATION
+B.E. Computer Engineering, Example University, 2023
