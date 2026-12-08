@@ -59,7 +59,7 @@ Order of work: build everything and run it on the laptop first; deploy only at t
 - **Secrets** live only in the git-ignored `.env` and `local_cache/`. Personal data lives only in the git-ignored `config/local/`. Nothing personal is committed.
 - **No personal data in third-party requests** beyond what the action needs: search queries carry company and role words, Hunter gets a person's name and company domain, freehire gets a generic `User-Agent` (`job-agents/0.x`, no name or repo URL).
 - **freehire terms:** keyless use is personal and non-commercial, 300 requests a minute per IP.
-- **Hunter free plan:** 50 credits a month (finding an email costs 1 credit, verifying costs 0.5), which is about 30–40 verified emails a month. See §12, open question 1.
+- **Hunter free plan:** 50 credits a month (finding an email costs 1 credit, verifying costs 0.5), which is about 30–40 verified emails a month. **Decision: stay on the free plan.** Credits go to the best jobs; other contacts get a LinkedIn note card. Upgrading later (Starter: 2,000 credits a month) changes only a setting.
 - **Brave Search API:** pay-as-you-go at about $5 per 1,000 queries, with up to $20 of free usage a month (about 4,000 queries).
 - **Repo conventions stay:** TDD, `uv run poe check` (ruff, ruff format, mypy --strict, import-linter layers, pytest), Conventional Commits, one PR per step, PR merged only when you say so.
 
@@ -99,7 +99,7 @@ Order of work: build everything and run it on the laptop first; deploy only at t
 7. **Reach out.** A short referral email and a LinkedIn note per person, in a natural voice. The email is sent from your Gmail after you tap Approve; the LinkedIn note is a card with the profile link for you to send yourself. One follow-up email after 5 days with no reply, also approved by you.
 8. **Track.** Every job, application, person, message and reply is stored. `/status` and `/today` show the pipeline; a web dashboard comes later.
 
-**Daily limits:** at most 15 applications and 10 emails a day (the email limit is further bounded by the Hunter budget).
+**Daily limits:** at most 15 applications and 10 emails a day. On Hunter's free plan, new email addresses run at about one a day, so in practice most contacts get a LinkedIn note card and emails go to the best jobs.
 
 ## 6. Architecture
 
@@ -186,7 +186,8 @@ Haiku 5.5 (low effort) scores each remaining job 0–100 with 2–3 reasons, the
 - **Search:** Brave Search API queries such as `site:linkedin.com/in "<company>" "engineering manager" <city>`. Name, title and company are read from the result title and snippet only. No LinkedIn login, and no visiting profile pages.
 - **Ranking:** shares a past employer or college with you > engineering manager or senior engineer in the matching team > same city > recruiter. Keep the top 2–3.
 - **Limits:** at most 3 people per company per 30 days; never the same person twice in 30 days.
-- **Email:** company domain from the apply URL or a Hunter lookup, then Hunter's email finder; verify when the finder's confidence is low. Send only to addresses Hunter marks valid. No email means a LinkedIn note only. Credits are spent on the highest-scoring jobs first.
+- **Email:** company domain from the apply URL or a Hunter lookup, then Hunter's email finder; verify when the finder's confidence is low. Send only to addresses Hunter marks valid. No email means a LinkedIn note only.
+- **Credit budget (free plan, 50 a month):** spread evenly over the month, so roughly 1–2 credits a day, always on the highest-scoring approved jobs, one person per job (the best-ranked); the other people on that job get LinkedIn cards. Used and remaining credits are read from Hunter's account endpoint and shown in `/caps`. The monthly credit budget is a setting, so a paid plan needs no code change.
 - **Later:** "we're hiring" LinkedIn posts found through the same public search, with the post's author as a contact.
 
 ### 7.7 Writing messages
@@ -206,7 +207,7 @@ Haiku 5.5 (low effort) scores each remaining job 0–100 with 2–3 reasons, the
 | Limit | Default |
 |---|---|
 | Applications | 15 a day |
-| Emails (new + follow-ups) | 10 a day, also bounded by Hunter credits |
+| Emails (new + follow-ups) | 10 a day; new addresses limited by Hunter's 50 free credits a month |
 | LinkedIn note cards | 10 a day |
 | Same person | once per 30 days |
 | People per company | 3 per 30 days |
@@ -224,7 +225,7 @@ Caps are counted in Postgres and checked right before each action. Every Claude 
 - The fact bank and instructions sit in a cached prompt prefix, so repeated calls cost much less.
 - Thinking is on by default on both models; length is controlled in the prompt and with effort.
 - Estimated Claude cost: about $10–15 a month at normal use (5 applications and 5 emails a day); about $33 a month at the full daily caps. If that's too much, Haiku 5.5 can do the writing too (about $2 a month), compared on the eval set first.
-- Other services: freehire free; Brave within its free monthly usage; Hunter free plan (see §12); Gmail API free; LangSmith free developer tier; Postgres local.
+- Other services: freehire free; Brave within its free monthly usage; Hunter free plan; Gmail API free; LangSmith free developer tier; Postgres local.
 
 ## 9. Data
 
@@ -275,9 +276,9 @@ Retention: people who never replied are deleted after 90 days.
 6. `jobagents.integrations` (freehire, ATS connectors, Brave, Hunter, Gmail, Telegram, browser)
 7. `jobagents.domain` | `jobagents.core`
 
-## 12. Open questions for you
+## 12. Open questions
 
-1. **Hunter budget.** The free plan gives about 30–40 verified emails a month (about 1 a day), well below the agreed 10 a day. Options: stay free and use credits on the best jobs only (LinkedIn notes for the rest), or pay for Hunter Starter ($49 monthly, or $34 a month billed yearly, 2,000 credits) during the active search.
+None. Hunter: stay on the free plan (decided 2026-12-08, see §3 and §7.6).
 
 ## 13. Testing and evals
 
@@ -321,7 +322,7 @@ Each milestone is one to three PRs and leaves something you can use. Rough part-
 |---|---|
 | freehire changes or limits its free API | Watched-company connectors still work; the client is behind an interface so another source can be added |
 | ATS forms change and adapters break | Hand over to you instead of failing silently; fixture tests updated from fresh copies |
-| Hunter free credits run out | Spend on best jobs first; LinkedIn notes as fallback; see §12 |
+| Hunter free credits run out | Budget spread over the month, best jobs first, LinkedIn notes as fallback; upgrade is a setting |
 | Search results give wrong people (left the company, wrong team) | Ranking prefers recent-looking titles; you see every person before anything is sent |
 | Cold emails land in spam or bounce | Low daily volume, only valid addresses, plain text plus one attachment, bounces tracked |
 | Gmail OAuth refresh tokens expire after 7 days while the Google Cloud app is in "Testing" status | Publish the app for personal use (shows an "unverified app" screen once), or re-authorise; the builder confirms the current rule |
@@ -346,6 +347,7 @@ Each milestone is one to three PRs and leaves something you can use. Rough part-
 | Approve each application and email on Telegram; LinkedIn notes sent by you | you |
 | Python + LangGraph on this repo | you |
 | The 8-step flow, 70 fit threshold, 7-day freshness, twice-daily saved searches, 15 apps / 10 emails a day, one follow-up after 5 days | you (my proposals, accepted) |
+| Hunter stays on the free plan (about 30–40 emails a month) | you |
 | Haiku 5.5 for scoring and checks, Sonnet 5.5 for writing | earlier design, kept |
 | Anthropic SDK inside LangGraph nodes, no LangChain chat wrappers | my call |
 | No retrieval system for the fact bank; pgvector for job embeddings only | my call |
