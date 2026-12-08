@@ -84,6 +84,7 @@ root_package = "jobagents"
 name = "Layered architecture"
 type = "layers"
 layers = [
+    "jobagents.localrun",  # runs the handlers on a laptop (dev only)
     "jobagents.handlers | jobagents.mcp_server",
     "jobagents.agents",
     "jobagents.ingestion | jobagents.alerts | jobagents.rag",

@@ -54,13 +54,27 @@ class TelegramClient:
             return
         self._call("answerCallbackQuery", {"callback_query_id": callback_id, "text": text})
 
-    def _call(self, method: str, payload: dict[str, Any]) -> None:
+    def get_updates(self, offset: int | None, timeout: int) -> list[dict[str, Any]]:
+        """Wait up to `timeout` seconds for updates (button taps) from `offset` on.
+
+        Used by local runs, which have no public webhook URL. Telegram refuses this call while
+        a webhook is set.
+        """
+        payload = {"timeout": timeout} if offset is None else {"offset": offset, "timeout": timeout}
+        result = self._call("getUpdates", payload, wait=timeout + TIMEOUT_SECONDS)
+        return list(result or [])
+
+    def _call(self, method: str, payload: dict[str, Any], wait: float = TIMEOUT_SECONDS) -> Any:
         try:
-            response = self._http.post(f"{self._base}/{method}", json=payload)
+            response = self._http.post(f"{self._base}/{method}", json=payload, timeout=wait)
         except httpx.HTTPError as error:
             raise TelegramError(f"{method} failed: {type(error).__name__}") from None
         if not response.is_success:
             raise TelegramError(f"{method} failed: {response.status_code} {_description(response)}")
+        try:
+            return response.json().get("result")
+        except ValueError:
+            return None
 
 
 @cache

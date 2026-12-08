@@ -36,6 +36,8 @@ Each phase ships something you use every day, so the project is useful (and demo
 
 **Done when:** a real job posted at a watchlist company reaches your phone in ≤ 5 minutes, deployed by GitHub Actions.
 
+**Order:** develop → test the whole pipeline on your laptop (PR 4b) → deploy. The AWS account is needed only from Task 15's first `terraform apply`.
+
 **Pull requests** (one branch each, merged in order):
 
 | PR | Branch | Plan tasks | You can see it work when… |
@@ -44,6 +46,7 @@ Each phase ships something you use every day, so the project is useful (and demo
 | 2 | `feat/connectors` | 4–6: connector framework, 5 platforms, ATS detection, `build_companies` script | the script turns a list of career URLs into `companies.csv` |
 | 3 | `feat/scanner` | 7–8: snapshot store, scanner | a local scan of the example companies finds jobs, and a second scan finds none |
 | 4 | `feat/alerts` | 9–13: alert store, dispatcher, fast filter, Telegram, digest, webhook | a dry-run prints the alerts that would be sent |
+| 4b | `feat/local-run` | added: run the whole pipeline on your laptop, AWS simulated in memory | `scripts/run_local.py` sends real alerts to your phone, no AWS account needed |
 | 5 | `infra/aws` | 14–16: Dockerfile, Terraform bootstrap, app stack | `terraform apply` builds staging; nothing costs money |
 | 6 | `ci/deploy` | 17–18: deploy pipeline, webhook script, go-live runbook | merge to `main` deploys; first real alert on your phone |
 

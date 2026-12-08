@@ -71,3 +71,21 @@ def test_answer_callback():
         "callback_query_id": "cb1",
         "text": "Skipped",
     }
+
+
+@respx.mock
+def test_get_updates_long_polls_from_an_offset():
+    route = respx.post(f"{API}/getUpdates").mock(
+        return_value=httpx.Response(200, json={"ok": True, "result": [{"update_id": 5}]})
+    )
+    updates = TelegramClient(TOKEN, "42", dry_run=False).get_updates(offset=5, timeout=30)
+    assert updates == [{"update_id": 5}]
+    assert json.loads(route.calls[0].request.content) == {"offset": 5, "timeout": 30}
+
+
+@respx.mock
+def test_get_updates_error_does_not_leak_the_token():
+    respx.post(f"{API}/getUpdates").mock(side_effect=httpx.ReadTimeout("slow"))
+    with pytest.raises(TelegramError) as error:
+        TelegramClient(TOKEN, "42", dry_run=False).get_updates(offset=None, timeout=1)
+    assert TOKEN not in str(error.value)

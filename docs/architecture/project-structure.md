@@ -37,6 +37,7 @@ job-agents/
 
 | Package | Responsibility | Phase |
 |---|---|---|
+| `localrun.py` | runs the handlers on your laptop with AWS simulated by moto (`scripts/run_local.py`); never deployed | 1 |
 | `handlers/` | AWS Lambda entry points: parse the event, wire dependencies, call services. No logic | 1 |
 | `mcp_server/` | MCP server exposing jobs, pipeline status and approvals to Claude | 3 |
 | `agents/` | LangGraph graphs: Matcher, Tailor ⇄ Verifier, Referral & Outreach, Planner, Reply Monitor | 2–4 |
@@ -55,6 +56,7 @@ job-agents/
 A package may import from the layers **below** it, never above. Packages on the same row are siblings and must not import each other. `uv run lint-imports` checks this in CI (contract in `pyproject.toml`).
 
 ```
+localrun                         local runs only: calls the handlers
 handlers · mcp_server            entry points
 agents                           orchestration (LangGraph)
 ingestion · alerts · rag         use cases
