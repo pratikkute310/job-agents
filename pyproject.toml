@@ -1,14 +1,13 @@
 [project]
 name = "jobagents"
 version = "0.1.0"
-description = "Multi-agent job-search assistant: instant job alerts, grounded resume tailoring and human-approved outreach."
+description = "AI job-search agent: finds jobs from a prompt, tailors your resume, applies and asks for referrals, with your approval."
 readme = "README.md"
 authors = [
     { name = "Pratik_Kute" }
 ]
 requires-python = ">=3.12"
 dependencies = [
-    "boto3>=1.44",
     "fastembed>=0.9",
     "httpx>=0.29",
     "numpy>=2.5",
@@ -25,7 +24,6 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "import-linter>=2.17",
-    "moto[dynamodb,s3,sqs,ssm]>=5.2",
     "mypy>=2.4",
     "poethepoet>=0.49.0",
     "pre-commit>=4.7",
@@ -84,10 +82,12 @@ root_package = "jobagents"
 name = "Layered architecture"
 type = "layers"
 layers = [
-    "jobagents.handlers | jobagents.mcp_server",
-    "jobagents.agents",
-    "jobagents.ingestion | jobagents.alerts | jobagents.rag",
-    "jobagents.storage | jobagents.ml | jobagents.llm",
+    "jobagents.app",
+    "jobagents.bot",
+    "jobagents.graphs",
+    "jobagents.search",
+    "jobagents.llm",
+    "jobagents.storage | jobagents.ml",
     "jobagents.integrations",
     "jobagents.domain | jobagents.core",
 ]

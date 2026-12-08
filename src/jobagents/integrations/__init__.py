@@ -1,4 +1,1 @@
-"""Thin clients for external services: AWS (boto3 helpers), Telegram.
-
-Later phases add Anthropic, Gmail, web search. No business logic lives here.
-"""
+"""Thin clients for external services: Telegram, freehire and the hiring platforms (ats/)."""
