@@ -2,13 +2,11 @@
 
 ```
 tests/
-├── conftest.py      shared fixtures (make_job, company_factory, profile, state_table, load_fixture)
-├── unit/            one module at a time; mirrors src/jobagents/ (unit/domain, unit/ingestion/connectors, ...)
-│                    HTTP is faked with respx and AWS with moto, so nothing leaves the machine
-├── integration/     Lambda handlers wired end to end inside the process (moto + respx)
-│   └── handlers/
+├── conftest.py      shared fixtures (make_job, company_factory, profile, load_fixture, Postgres sessions)
+├── unit/            one module at a time; mirrors src/jobagents/ (unit/domain, unit/integrations/ats, ...)
+│                    HTTP is faked with respx, so nothing leaves the machine
+├── integration/     code that needs real Postgres (docker compose up -d db): stores, graphs
 ├── fixtures/        recorded API responses from real job boards (greenhouse_jobs.json, ...)
-└── smoke/           events sent to the deployed staging stack by the deploy pipeline
 ```
 
 | Command | Runs |

@@ -27,7 +27,7 @@ def test_script_writes_a_companies_csv_the_loader_reads(tmp_path):
         check=True,
     )
 
-    companies = load_companies(str(config_dir))
+    companies = load_companies(config_dir)
     assert [c.id for c in companies] == ["acme-corp", "big-co"]
     assert companies[0].cities == ["pune", "bangalore"]
     assert companies[1].board == "bigco.wd5.myworkdayjobs.com|External"

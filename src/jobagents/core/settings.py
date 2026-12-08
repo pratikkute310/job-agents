@@ -1,24 +1,24 @@
-"""Runtime settings, read from `JA_*` environment variables.
+"""Runtime settings, read from environment variables (no prefix).
 
-Only environment variables are read (no automatic `.env` loading), so Lambda and
-tests behave the same. For local runs: `uv run --env-file .env ...`.
+Only real environment variables are read; `jobagents` applies `.env` into the environment
+first (see core/envfile.py), so tests never see a developer's `.env`.
 """
 
+from pathlib import Path
+
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="JA_")
+    model_config = SettingsConfigDict(extra="ignore")
 
-    env: str = ""
-    state_table: str = ""
-    scan_queue_url: str = ""
-    newjobs_queue_url: str = ""
-    config_uri: str = ""
-    # Names of SSM Parameter Store entries; the secret values never live in env vars.
-    telegram_token_param: str = ""
-    telegram_chat_id_param: str = ""
-    telegram_secret_param: str = ""
-    # True = log what would be sent instead of sending it.
-    dry_run: bool = True
-    model_dir: str = "/opt/models"
+    database_url: str = "postgresql+psycopg://jobagents:jobagents@localhost:5433/jobagents"
+    # Personal config (profile.yaml, companies.csv, resumes/): git-ignored.
+    config_dir: Path = Path("config/local")
+    # Files the app writes (PDFs, screenshots, browser profile, OAuth tokens): git-ignored.
+    data_dir: Path = Path("local_cache")
+    # The local embedding model (bge-small) is downloaded here once.
+    model_dir: Path = Path(".models")
+    telegram_bot_token: SecretStr = SecretStr("")
+    telegram_chat_id: str = ""

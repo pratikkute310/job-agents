@@ -7,17 +7,15 @@
 | Git ≥ 2.40 | everything | ✅ 2.46 | — |
 | Python 3.12 | everything | ✅ 3.12.5 | — |
 | uv | dependencies, tests, tasks | ✅ 0.13.13, on PATH | — |
-| Terraform ≥ 1.10 | Phase 1 Tasks 15–16 | ✅ 1.17.3 in `%LOCALAPPDATA%\Programs\terraform` | — |
-| Docker Desktop | Phase 1 Task 14 (Lambda image) | ✅ 29.9 | — |
-| AWS CLI ≥ 2.32 | Phase 1 Tasks 15–18 | ❌ missing | [aws-account.md](aws-account.md) step 6 |
-| Node.js 24 + npm | Phase 4 (dashboard) | ✅ 24.13 | — |
+| Docker Desktop | Postgres (`docker compose`) | ✅ 29.9 | — |
+| Node.js 24 + npm | M6 (dashboard, if built) | ✅ 24.13 | — |
+| `ant` CLI | Claude sign-in for M1 (`ant auth login`) | not needed yet | written with M1 |
 | GitHub CLI | optional | ❌ missing | <https://cli.github.com> |
-| Ollama | Phase 4 (open-model bake-off) | not needed yet | <https://ollama.com> |
 
-Terminals opened before the PATH change won't see `uv` or `terraform`; open a new one. Check everything:
+Terminals opened before a PATH change won't see new tools; open a new one. Check everything:
 
 ```powershell
-git --version; python --version; uv --version; docker --version; terraform version; aws --version
+git --version; python --version; uv --version; docker --version
 ```
 
 ## 2. First-time project setup
@@ -26,36 +24,48 @@ git --version; python --version; uv --version; docker --version; terraform versi
 cd D:\Job-automation
 uv sync                      # creates .venv with all runtime + dev dependencies
 uv run pre-commit install    # lint + format on every commit
+docker compose up -d db      # Postgres 17 + pgvector on localhost:5433 (start Docker Desktop first)
 uv run poe check             # lint, format, types, architecture layers, tests
 ```
 
-Your private config (git-ignored):
+`docker compose up -d db` creates two databases on first start: `jobagents` for the app and `jobagents_test` for the tests. The data survives restarts in the `pgdata` volume. `docker compose down` stops it; `docker compose down -v` also deletes the data.
+
+Your private settings and config (all git-ignored):
 
 ```powershell
-Copy-Item -Recurse config\examples\* config\local\
 Copy-Item .env.example .env
+Copy-Item -Recurse config\examples\* config\local\
 ```
 
-Then edit `config\local\profile.yaml`, put your 3 resumes in `config\local\resumes\` as plain text (for example `backend.txt`, `ai.txt`, `fullstack.txt`), and list them under `resumes:`. See [config/README.md](../../config/README.md).
+Then put your Telegram bot token and chat id in `.env` ([telegram-bot.md](telegram-bot.md)), and edit `config\local\profile.yaml` and the resumes in `config\local\resumes\`. See [config/README.md](../../config/README.md).
 
-## 3. Accounts, by phase
+## 3. Run it
 
-All have free tiers that cover personal use.
+```powershell
+uv run jobagents db-upgrade  # create or upgrade the tables (run also does this on start)
+uv run jobagents run         # the bot; send it /status on Telegram, Ctrl+C stops it
+uv run jobagents --help      # every command
+```
 
-| Phase | Account | Guide |
+`jobagents` reads `.env` from the current folder (`--env-file` picks another). A variable already set in the environment wins over `.env`.
+
+## 4. Accounts, by milestone
+
+All have free tiers that cover personal use, except Claude (pay as you go, with a spend limit).
+
+| Milestone | Account | Guide |
 |---|---|---|
 | now | GitHub repo | [github-repo.md](github-repo.md) |
-| 1 | Telegram bot | [telegram-bot.md](telegram-bot.md) |
-| 1 | AWS account | [aws-account.md](aws-account.md) |
-| 2 | Anthropic API (set a monthly spend limit) · Supabase (2 free projects with `vector`) · LangSmith (free Developer plan) | written with the Phase 2 plan |
-| 3 | Google Cloud (Gmail API + Pub/Sub) · a web-search API | written with the Phase 3 plan |
-| 4 | a domain (optional, ~$1/month) | — |
+| M0 | Telegram bot | [telegram-bot.md](telegram-bot.md) |
+| M1 | Claude: `ant auth login`, or an Anthropic API key with a monthly spend limit | written with M1 |
+| M2 | LangSmith (free Developer plan) | written with M2 |
+| M4 | Brave Search API · Hunter (free plan) · Google Cloud (Gmail API) | written with M4 |
 
-## 4. Daily commands
+## 5. Daily commands
 
 ```powershell
 uv run poe check              # everything CI runs; do this before every push
-uv run poe test               # tests (skips slow ones)
+uv run poe test               # tests (skips slow ones; needs the db container)
 uv run poe test-slow          # tests that download the embedding model or hit the network
 uv run poe lint               # ruff
 uv run poe format             # auto-format
@@ -65,9 +75,11 @@ uv add <package>              # add a runtime dependency
 uv add --dev <package>        # add a dev dependency
 ```
 
-## 5. Rules that keep this cheap and private
+Tests use `jobagents_test`; set `TEST_DATABASE_URL` to point them somewhere else. If Postgres isn't running, they stop with "Postgres isn't running: docker compose up -d db".
 
-- Personal data lives only in `config/local/` (git-ignored) and the private S3 config bucket.
-- Secrets live only in SSM Parameter Store. `.env` holds parameter **names**, never values.
-- Never create: NAT Gateway, load balancers, EKS, RDS, Elastic IPs, Secrets Manager secrets, GPU instances.
-- A new paid service needs a line in the design's cost table first.
+## 6. Rules that keep this cheap and private
+
+- Personal data lives only in `config/local/` (git-ignored).
+- Secrets live only in `.env` and `local_cache/` (both git-ignored). Never paste a token into code, chat or a screenshot.
+- Contact details never go into Claude prompts or traces.
+- A new paid service needs a line in the design's cost section first.

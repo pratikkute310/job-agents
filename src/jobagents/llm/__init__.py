@@ -1,1 +1,1 @@
-"""Phase 2: the model router (init_chat_model, fallbacks, prompt caching, cost cap)."""
+"""Claude calls: model ids and prices, structured output, cost log and the monthly cap."""

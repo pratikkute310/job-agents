@@ -2,78 +2,89 @@
 
 [![CI](https://github.com/pratikkute310/job-agents/actions/workflows/ci.yml/badge.svg)](https://github.com/pratikkute310/job-agents/actions/workflows/ci.yml)
 
-A multi-agent job-search assistant that runs 24/7 on AWS for a few dollars a month.
+A personal AI job-search agent. You describe the jobs you want in a Telegram message, and it:
 
-- **Instant alerts:** watches company career feeds (Greenhouse, Lever, Ashby, SmartRecruiters, Workday) plus LinkedIn and Naukri search, and pushes new IT jobs in Pune, Bangalore and Hyderabad to Telegram within minutes.
-- **Grounded resume tailoring** (Phase 2): picks the best of 3 resumes and tailors it with a LangGraph Tailor ⇄ Verifier loop that may only use facts from your own resume (RAG over a fact bank).
-- **Human-approved outreach** (Phase 3): finds people for referrals and hiring managers' work emails, drafts human messages, and sends nothing without your approval.
+1. **finds** matching openings anywhere (freehire's job search plus the career boards of companies you watch), drops duplicates and anything older than 7 days;
+2. **scores** your fit with each one (0–100, with reasons and keyword coverage) and keeps the ones above 70;
+3. **tailors** your resume to the job, in your own template, using only facts from your real resume;
+4. **applies** to Greenhouse, Lever and Ashby forms after you tap Approve;
+5. **finds people** at the company who could refer you, and their work emails;
+6. **drafts** a short, human-sounding referral email and LinkedIn note;
+7. **sends** the email after you approve it (LinkedIn notes you send yourself);
+8. **tracks** every application, contact and reply, with one follow-up after 5 days.
+
+Nothing goes out without your tap. Claude usage runs about $10–15 a month, with a hard monthly cap in code.
 
 Design: [docs/architecture/design.md](docs/architecture/design.md) · Decisions: [docs/architecture/adr/](docs/architecture/adr/) · Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md)
 
 ## Status
 
-| Phase | What | State |
+| # | Milestone | State |
 |---|---|---|
-| 0 | Project setup | done |
-| 1 | Instant job alerts (no LLM) | next: [plan](docs/plans/phase-1-instant-alerts.md) |
-| 2 | Match + tailor (LangGraph, RAG, LangSmith evals) | planned |
-| 3 | People + approvals (referrals, email, MCP server) | planned |
-| 4 | Close the loop (reply monitor, dashboard, observability) | planned |
-| 5 | Show it (diagram, demo video, eval results) | planned |
-| 6 | Optional PC Applier (Playwright) | optional |
+| M0 | Clean slate: Postgres, migrations, settings, `jobagents` CLI, bot with `/status` | in review |
+| M1 | Find and score: `/find <prompt>` returns scored jobs | next ([plan](docs/plans/v4-m0-m1-find-and-score.md)) |
+| M2 | Tailored resume PDFs and approval cards | planned |
+| M3 | Applying to Greenhouse, Lever and Ashby | planned |
+| M4 | Referral people, emails and outreach | planned |
+| M5 | Reply tracking and follow-ups | planned |
+| M6 | MCP server, evals, demo | planned |
+| M7 | Deploy | planned |
 
-## Architecture (Phase 1)
+## How it runs
 
 ```
-EventBridge Scheduler ──► dispatcher λ ──► SQS scan ──► scanner λ ──► SQS new-jobs ──► alerter λ ──► Telegram
-   (3 min / 30 min)                                      │  ▲                           │
-                                                         ▼  │                           ▼
-                                                   DynamoDB snapshots            digest λ (07:30, 19:00 IST)
-                                                                                 webhook λ (Skip / Watch buttons)
+ Telegram ⇄ bot ─┐                     ┌─ freehire API, ATS connectors
+ Scheduler ──────┼─► LangGraph graphs ─┼─ Claude (Haiku 5.5 / Sonnet 5.5)
+                 │   (search, job,     ├─ Playwright (forms, PDF render)
+ CLI ────────────┘    outreach)        ├─ Brave Search, Hunter
+                          │            └─ Gmail API
+                     Postgres + pgvector (jobs, people, approvals,
+                                          checkpoints, cost log)
 ```
 
-AWS `ap-south-1`, arm64 Lambda container images, no VPC, provisioned DynamoDB inside the free tier, Terraform, GitHub Actions with OIDC.
+One process on your laptop (`uv run jobagents run`) runs the Telegram bot, the scheduler (saved searches at 09:00 and 18:00 IST) and the graphs. Postgres runs in Docker. Where it's deployed is decided at the end (M7).
 
 ## Tech stack
 
-Python 3.12 · uv · httpx · Pydantic v2 · boto3 · fastembed · LangGraph · LangChain · LangSmith · pgvector (Supabase) · AWS Lambda / SQS / DynamoDB / EventBridge / S3 / CloudFront / Cognito · Terraform · GitHub Actions · Docker · pytest · ruff · mypy · import-linter
+Python 3.12 · uv · LangGraph · Anthropic SDK (Claude Haiku 5.5 and Sonnet 5.5, structured outputs) · Postgres 17 + pgvector · SQLAlchemy 2.0 (async) + Alembic · httpx · Pydantic v2 · fastembed · Playwright · Docker · pytest + respx · ruff · mypy --strict · import-linter · GitHub Actions
 
 ## Quick start
 
-Requires Python 3.12 and [uv](https://docs.astral.sh/uv/). Full setup: [docs/guides/local-setup.md](docs/guides/local-setup.md).
+Requires Python 3.12, [uv](https://docs.astral.sh/uv/) and Docker Desktop. Full setup: [docs/guides/local-setup.md](docs/guides/local-setup.md).
 
-```bash
+```powershell
+docker compose up -d db      # Postgres with pgvector on port 5433
 uv sync                      # create .venv and install everything
-uv run pre-commit install    # lint + format on every commit
-uv run poe check             # lint, format, types, architecture layers, tests (what CI runs)
+Copy-Item .env.example .env  # then add your Telegram bot token and chat id
+uv run jobagents run         # start the bot; send it /status on Telegram
 ```
+
+Before every push: `uv run poe check` (lint, format, types, architecture layers, tests; what CI runs).
 
 ## Repository layout
 
 ```
 ├── src/jobagents/          the application, in layers (top imports bottom, never the reverse)
-│   ├── handlers/           AWS Lambda entry points (thin)
-│   ├── mcp_server/         MCP server for Claude Desktop / Claude Code            (Phase 3)
-│   ├── agents/             LangGraph agents                                       (Phase 2+)
-│   ├── ingestion/          hiring-platform connectors, ATS detection, dispatcher, scanner
-│   ├── alerts/             no-LLM fast filter, Telegram message formatting
-│   ├── rag/                fact bank, hybrid retrieval + reranker                 (Phase 2)
-│   ├── storage/            DynamoDB stores, config loading (later Postgres)
+│   ├── app/                the jobagents CLI, process wiring, the run loop
+│   ├── bot/                Telegram commands, button taps, message formatting
+│   ├── graphs/             LangGraph graphs: search, job, outreach              (M1+)
+│   ├── search/             prompt to filters, sources, prefilter, scoring       (M1)
+│   ├── llm/                Claude client, prices, cost log and monthly cap      (M1)
+│   ├── storage/            Postgres tables, migrations, stores; config files
 │   ├── ml/                 local embeddings (fastembed)
-│   ├── llm/                model router, fallbacks, cost cap                      (Phase 2)
-│   ├── integrations/       AWS and Telegram clients (later Anthropic, Gmail)
+│   ├── integrations/       freehire, ATS connectors, Telegram (later Brave, Hunter, Gmail)
 │   ├── domain/             pure models and rules, no I/O
-│   └── core/               settings and metrics
-├── tests/                  unit/ (mirrors src) · integration/ (handlers) · fixtures/ · smoke/
-├── infra/                  Terraform: bootstrap/ · modules/app/ · envs/{staging,prod}/
+│   └── core/               settings and .env loading
+├── tests/                  unit/ (mirrors src) · integration/ (real Postgres) · fixtures/
 ├── config/                 examples/ (committed) · local/ (your real data, git-ignored)
-├── scripts/                thin CLIs (build company list, set Telegram webhook, ...)
-├── docs/                   architecture/ (design, ADRs) · guides/ · plans/ · runbooks/
-└── .github/                CI, Dependabot, PR template
+├── docker/ · docker-compose.yml   local Postgres
+├── scripts/                thin CLIs (build the company list)
+├── docs/                   architecture/ (design, ADRs) · guides/ · plans/
+└── .github/                CI (with a Postgres service), Dependabot, PR template
 ```
 
 Details and the "where does new code go" table: [docs/architecture/project-structure.md](docs/architecture/project-structure.md).
 
 ## Privacy and security
 
-Your profile, resumes and company list never go into git: they live in `config/local/` and in a private S3 bucket. Secrets live only in AWS SSM Parameter Store, and CI reaches AWS through GitHub OIDC with no stored keys. See [SECURITY.md](SECURITY.md).
+Your profile, resumes, company list and answers never go into git: they live in `config/local/`. Secrets (bot token, API keys) live only in the git-ignored `.env`. Contact details are never put into Claude prompts or traces. See [SECURITY.md](SECURITY.md).

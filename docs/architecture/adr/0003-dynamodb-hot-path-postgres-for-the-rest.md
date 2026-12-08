@@ -1,6 +1,6 @@
 # 0003. DynamoDB for the hot path, Supabase Postgres for everything else
 
-- **Status:** Accepted
+- **Status:** Superseded by [0007](0007-local-first-single-process-with-postgres.md)
 - **Date:** 2026-12-07
 
 ## Context

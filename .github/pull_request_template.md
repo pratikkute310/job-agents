@@ -1,6 +1,6 @@
 ## What
 
-<!-- One or two sentences. Link the plan task, e.g. "Phase 1 Task 4". -->
+<!-- One or two sentences. Link the plan task, e.g. "v4 plan Task 7". -->
 
 ## Why
 
@@ -12,5 +12,5 @@
 
 - [ ] Tests written first and passing (`uv run poe check`)
 - [ ] No personal data, tokens or keys in the diff
-- [ ] No new paid AWS service, nothing on the "never create" list
+- [ ] No new paid service without a line in the design's cost section
 - [ ] Docs updated if behaviour, config or setup changed

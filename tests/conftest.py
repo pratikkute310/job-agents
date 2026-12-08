@@ -1,30 +1,54 @@
-"""Shared pytest fixtures. Task-specific fixtures are added as the Phase 1 plan goes."""
+"""Shared pytest fixtures."""
 
+import asyncio
 import json
-from collections.abc import Callable, Iterator
+import os
+import sys
+from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-import boto3
 import pytest
-from moto import mock_aws
+from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from jobagents.domain.models import Company, Job
 from jobagents.domain.profile import Profile
-from jobagents.integrations.aws import dynamo_table
+from jobagents.storage.db import make_engine, make_sessions, upgrade_database
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
+TEST_DATABASE_URL = os.environ.get(
+    "TEST_DATABASE_URL",
+    "postgresql+psycopg://jobagents:jobagents@localhost:5433/jobagents_test",
+)
+TABLES = "searches, jobs, scores, llm_calls"
 
-@pytest.fixture(autouse=True)
-def fake_aws_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Fake credentials for every test, so nothing can ever reach a real AWS account."""
-    for name in ("AWS_PROFILE", "AWS_DEFAULT_PROFILE"):
-        monkeypatch.delenv(name, raising=False)
-    for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"):
-        monkeypatch.setenv(name, "testing")
-    monkeypatch.setenv("AWS_DEFAULT_REGION", "ap-south-1")
+if sys.platform == "win32":
+    # psycopg's async mode can't run on the default Proactor loop.
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+
+
+@pytest.fixture(scope="session")
+def db_url() -> str:
+    """The test database, migrated to the latest revision once per run."""
+    try:
+        upgrade_database(TEST_DATABASE_URL)
+    except OperationalError:
+        pytest.fail("Postgres isn't running: docker compose up -d db", pytrace=False)
+    return TEST_DATABASE_URL
+
+
+@pytest.fixture
+async def sessions(db_url: str) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
+    """Sessions on empty tables: every test starts from a clean database."""
+    engine = make_engine(db_url)
+    async with engine.begin() as conn:
+        await conn.execute(text(f"TRUNCATE {TABLES} RESTART IDENTITY CASCADE"))
+    yield make_sessions(engine)
+    await engine.dispose()
 
 
 @pytest.fixture
@@ -90,25 +114,53 @@ def company_factory() -> Callable[..., Company]:
 
 
 @pytest.fixture
-def state_table() -> Iterator[Any]:
-    """An empty moto DynamoDB table shaped like the real state table (pk/sk string keys)."""
-    with mock_aws():
-        boto3.client("dynamodb").create_table(
-            TableName="state",
-            KeySchema=[
-                {"AttributeName": "pk", "KeyType": "HASH"},
-                {"AttributeName": "sk", "KeyType": "RANGE"},
-            ],
-            AttributeDefinitions=[
-                {"AttributeName": "pk", "AttributeType": "S"},
-                {"AttributeName": "sk", "AttributeType": "S"},
-            ],
-            ProvisionedThroughput={"ReadCapacityUnits": 5, "WriteCapacityUnits": 5},
-        )
-        yield dynamo_table("state")
-
-
-@pytest.fixture
 def profile() -> Profile:
     """Targets Pune, Bangalore and Hyderabad (the defaults); no remote jobs."""
     return Profile(title_include=["python"], title_exclude=["intern"], my_years=3, resumes={})
+
+
+class FakeTelegram:
+    """Records what the bot sends. `batches` are what get_updates returns, in order (an
+    exception in the list is raised); once they run out it sets `stop_when_empty`, or waits
+    forever like a real long poll."""
+
+    def __init__(self) -> None:
+        self.sent: list[str] = []
+        self.markups: list[dict[str, Any] | None] = []
+        self.answered: list[tuple[str, str]] = []
+        self.batches: list[list[dict[str, Any]] | Exception] = []
+        self.offsets: list[int | None] = []
+        self.stop_when_empty: asyncio.Event | None = None
+
+    async def send(self, html: str, reply_markup: dict[str, Any] | None = None) -> int:
+        self.sent.append(html)
+        self.markups.append(reply_markup)
+        return len(self.sent)
+
+    async def answer_callback(self, callback_id: str, text: str) -> None:
+        self.answered.append((callback_id, text))
+
+    async def get_updates(
+        self,
+        offset: int | None,
+        timeout: int,  # noqa: ASYNC109 - mirrors TelegramClient.get_updates
+    ) -> list[dict[str, Any]]:
+        self.offsets.append(offset)
+        if self.batches:
+            batch = self.batches.pop(0)
+            if isinstance(batch, Exception):
+                raise batch
+            return batch
+        if self.stop_when_empty is not None:
+            self.stop_when_empty.set()
+            return []
+        await asyncio.Event().wait()
+        return []
+
+    async def aclose(self) -> None:
+        pass
+
+
+@pytest.fixture
+def fake_telegram() -> FakeTelegram:
+    return FakeTelegram()

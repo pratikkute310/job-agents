@@ -11,7 +11,7 @@ import csv
 import sys
 from pathlib import Path
 
-from jobagents.ingestion.ats_detect import build_rows
+from jobagents.integrations.ats.detect import build_rows
 
 COLUMNS = ["id", "name", "ats", "board", "cities", "tier", "search"]
 

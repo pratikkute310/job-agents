@@ -3,76 +3,74 @@
 ```
 job-agents/
 ├── .github/
-│   ├── workflows/ci.yml            lint, format, types, layers, tests on every PR
-│   ├── workflows/deploy.yml        build image → staging → smoke test → prod (Phase 1 Task 17)
+│   ├── workflows/ci.yml            lint, format, types, layers, tests (with a Postgres service)
 │   ├── dependabot.yml              weekly dependency and Actions updates
 │   └── pull_request_template.md
 ├── src/jobagents/                  the application (one package, layered; see below)
 ├── tests/
-│   ├── unit/                       mirrors src/jobagents/
-│   ├── integration/handlers/       Lambda handlers end to end, in-process
-│   ├── fixtures/                   recorded job-board API responses
-│   └── smoke/                      events for the deployed staging stack
-├── infra/
-│   ├── bootstrap/                  one-time: state bucket, ECR, GitHub OIDC role
-│   ├── modules/app/                the serverless stack as a reusable module
-│   └── envs/{staging,prod}/        one root module and one state file per environment
+│   ├── unit/                       mirrors src/jobagents/; HTTP faked with respx
+│   ├── integration/                stores and graphs against real Postgres
+│   └── fixtures/                   recorded job-board API responses
 ├── config/
 │   ├── examples/                   public sample profile, companies, resume (committed)
 │   └── local/                      your real ones (git-ignored)
+├── docker/initdb/                  creates the test database on first start
+├── docker-compose.yml              Postgres 17 + pgvector on port 5433
 ├── scripts/                        thin CLIs over package code
 ├── docs/
 │   ├── architecture/               design, this file, ADRs
-│   ├── guides/                     local setup, Telegram bot, AWS account, GitHub repo
-│   ├── plans/                      one implementation plan per phase
-│   ├── runbooks/                   go-live and operations
+│   ├── guides/                     local setup, Telegram bot, GitHub repo
+│   ├── plans/                      one implementation plan per milestone or two
 │   └── ROADMAP.md
-├── Dockerfile                      one arm64 Lambda image for every handler (Phase 1 Task 14)
 ├── pyproject.toml · uv.lock        dependencies, tool config, task runner
+├── .env.example                    the settings; copy to .env (git-ignored)
 ├── CONTRIBUTING.md · SECURITY.md
 └── README.md
 ```
 
 ## The package: `src/jobagents/`
 
-| Package | Responsibility | Phase |
+| Package | Responsibility | Milestone |
 |---|---|---|
-| `handlers/` | AWS Lambda entry points: parse the event, wire dependencies, call services. No logic | 1 |
-| `mcp_server/` | MCP server exposing jobs, pipeline status and approvals to Claude | 3 |
-| `agents/` | LangGraph graphs: Matcher, Tailor ⇄ Verifier, Referral & Outreach, Planner, Reply Monitor | 2–4 |
-| `ingestion/` | finding jobs: `connectors/` (one per hiring platform), ATS detection, dispatcher, scanner | 1 |
-| `alerts/` | the no-LLM fast filter and Telegram message formatting | 1 |
-| `rag/` | resume fact bank, hybrid retrieval (pgvector + full-text + reranker) | 2 |
-| `storage/` | DynamoDB stores (snapshots, alerts), user config loading; later Postgres repositories | 1 |
-| `ml/` | local CPU models through fastembed: embeddings, later the reranker | 1 |
-| `llm/` | model router: `init_chat_model`, fallbacks, prompt caching, cost cap | 2 |
-| `integrations/` | thin clients for AWS and Telegram; later Anthropic, Gmail, web search | 1 |
-| `domain/` | pure models and rules: `Company`, `Job`, `Profile`, location and text parsing | 1 |
-| `core/` | settings (`JA_*` env vars) and metrics | 1 |
+| `app/` | the `jobagents` CLI, building the app's pieces (`wiring.py`), the long-running loop (`runner.py`), later the scheduler | M0 |
+| `bot/` | Telegram commands and button taps, the polling loop, message formatting | M0 |
+| `graphs/` | LangGraph graphs: search, job (tailor, approve, apply), outreach | M1+ |
+| `search/` | prompt to filters, job sources, the rule and embedding prefilter, scoring | M1 |
+| `llm/` | the Claude client (structured outputs), model prices, cost log and monthly cap | M1 |
+| `storage/` | Postgres tables (`tables.py`), Alembic migrations, stores (`jobs.py`, …), config-file loading | M0 |
+| `ml/` | local CPU models through fastembed: embeddings | v3 |
+| `integrations/` | thin clients: freehire, ATS connectors (`ats/`), Telegram; later Brave, Hunter, Gmail, the browser | M0 |
+| `domain/` | pure models and rules: `Company`, `Job`, `Profile`, location and text parsing | v3 |
+| `core/` | settings (`Settings`, read from environment variables) and `.env` loading | M0 |
+
+Packages to come: `resume/` (M2), `apply/` (M3), `people/` and `outreach/` (M4), each in the use-case layer next to `search/`.
 
 ## Layers
 
 A package may import from the layers **below** it, never above. Packages on the same row are siblings and must not import each other. `uv run lint-imports` checks this in CI (contract in `pyproject.toml`).
 
 ```
-handlers · mcp_server            entry points
-agents                           orchestration (LangGraph)
-ingestion · alerts · rag         use cases
-storage · ml · llm               persistence and models
+app                              CLI, process wiring
+bot                              Telegram
+graphs                           orchestration (LangGraph)
+search                           use cases
+llm                              Claude, cost cap
+storage · ml                     persistence and local models
 integrations                     external service clients
 domain · core                    pure code, no I/O
 ```
 
-**Why:** the domain stays testable without mocks; swapping a datastore or provider touches one package; Lambda handlers can't grow hidden business logic; and the rule is checked by a machine, not by memory.
+**Why:** the domain stays testable without mocks; swapping a datastore or provider touches one package; the bot and CLI can't grow hidden business logic; and the rule is checked by a machine, not by memory.
 
 ## Where things go
 
 | You're adding… | Put it in |
 |---|---|
-| a new hiring platform | `ingestion/connectors/<name>.py` + `tests/unit/ingestion/connectors/test_<name>.py` + a recorded fixture |
-| a new Lambda | `handlers/<name>.py` + `tests/integration/handlers/test_<name>.py` + a function in `infra/modules/app/lambda.tf` |
-| a new external API | `integrations/<name>.py` |
-| a new table or bucket access pattern | `storage/` |
-| a new agent | `agents/<name>/` (graph, nodes, prompts) |
-| a setting | `core/settings.py` (`JA_*`) and `.env.example` |
+| a new hiring platform | `integrations/ats/<name>.py` + `tests/unit/integrations/ats/test_<name>.py` + a recorded fixture |
+| a new external API | `integrations/<name>.py`, tested with respx |
+| a new table or column | `storage/tables.py` + a new migration in `storage/migrations/versions/` |
+| a new query | a store in `storage/` + a test in `tests/integration/storage/` |
+| a new bot command | `bot/bot.py` (+ the service it calls in `app/wiring.py`) |
+| a new graph | `graphs/<name>.py` |
+| a setting | `core/settings.py` and `.env.example` |
 | a decision that's hard to reverse | `docs/architecture/adr/NNNN-title.md` |
