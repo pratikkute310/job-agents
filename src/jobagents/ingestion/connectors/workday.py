@@ -37,7 +37,12 @@ class Workday:
             if total is None:  # Workday reports the total only on the first page
                 total = int(data.get("total", 0))
             postings = data.get("jobPostings") or []
-            jobs.extend(_to_raw_job(host, site, posting, now) for posting in postings)
+            jobs.extend(
+                _to_raw_job(host, site, posting, now)
+                for posting in postings
+                # Some entries have no link or title (seen on Salesforce): skip them, keep the rest.
+                if posting.get("externalPath") and posting.get("title")
+            )
             if not postings or offset + PAGE_SIZE >= total:
                 break
         return jobs
