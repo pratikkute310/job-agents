@@ -5,14 +5,12 @@ import asyncio
 import sys
 from collections.abc import Coroutine
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any
 
 from jobagents.core.envfile import apply_env_file
 
-T = TypeVar("T")
 
-
-def run_async(coro: Coroutine[Any, Any, T]) -> T:
+def run_async[T](coro: Coroutine[Any, Any, T]) -> T:
     """Run a coroutine. On Windows psycopg's async mode needs a SelectorEventLoop."""
     if sys.platform == "win32":
         return asyncio.run(coro, loop_factory=asyncio.SelectorEventLoop)
