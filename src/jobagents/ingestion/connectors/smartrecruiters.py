@@ -9,6 +9,8 @@ from jobagents.domain.models import Company, RawJob
 
 API = "https://api.smartrecruiters.com/v1/companies"
 PAGE_SIZE = 100
+# Every target city is in India; big employers list thousands of jobs worldwide.
+COUNTRY = "in"
 # The API gives ISO country codes; city matching needs "India" to spot "Remote - India".
 COUNTRY_NAMES = {"in": "India"}
 
@@ -19,7 +21,8 @@ class SmartRecruiters:
         offset = 0
         while True:
             response = await client.get(
-                f"{API}/{company.board}/postings", params={"limit": PAGE_SIZE, "offset": offset}
+                f"{API}/{company.board}/postings",
+                params={"limit": PAGE_SIZE, "offset": offset, "country": COUNTRY},
             )
             response.raise_for_status()
             page = response.json()

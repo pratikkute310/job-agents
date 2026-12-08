@@ -68,3 +68,14 @@ async def test_smartrecruiters_stops_on_an_empty_page(company_factory):
             company_factory("smartrecruiters", "AcmeInc"), c
         )
     assert jobs == [] and route.call_count == 1
+
+
+@respx.mock
+async def test_smartrecruiters_asks_only_for_jobs_in_india(company_factory):
+    """Big employers list thousands of jobs worldwide; India alone is a few pages."""
+    route = respx.get(POSTINGS_URL).respond(json=_page(0, 1, 1))
+    async with make_client() as c:
+        await get_connector("smartrecruiters").fetch(
+            company_factory("smartrecruiters", "AcmeInc"), c
+        )
+    assert route.calls[0].request.url.params["country"] == "in"
