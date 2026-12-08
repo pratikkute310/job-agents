@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from jobagents.domain.models import Job
+from jobagents.domain.models import Company, Job
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
@@ -56,3 +56,29 @@ def load_fixture() -> Callable[[str], Any]:
         return json.loads(text) if name.endswith(".json") else text
 
     return _load
+
+
+@pytest.fixture
+def company_factory() -> Callable[..., Company]:
+    """Build a Company on a given hiring platform and board."""
+
+    def _make(
+        ats: str,
+        board: str,
+        cities: list[str] | None = None,
+        tier: str = "watchlist",
+        search: str = "",
+    ) -> Company:
+        return Company.model_validate(
+            {
+                "id": "acme",
+                "name": "Acme",
+                "ats": ats,
+                "board": board,
+                "cities": cities if cities is not None else ["pune"],
+                "tier": tier,
+                "search": search,
+            }
+        )
+
+    return _make

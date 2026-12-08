@@ -1,0 +1,22 @@
+{
+  "jobs": [
+    {
+      "id": 4001,
+      "title": "Backend Engineer",
+      "location": {"name": "Pune, India"},
+      "absolute_url": "https://job-boards.greenhouse.io/acme/jobs/4001",
+      "first_published": "2026-12-06T15:30:00+05:30",
+      "updated_at": "2026-12-07T08:00:00+05:30",
+      "content": "&lt;p&gt;Build &amp;amp; ship APIs in Node.js.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;3+ years&lt;/li&gt;&lt;/ul&gt;"
+    },
+    {
+      "id": 4002,
+      "title": "Senior Java Developer",
+      "location": {"name": "Bengaluru, Karnataka, India"},
+      "absolute_url": "https://job-boards.greenhouse.io/acme/jobs/4002",
+      "updated_at": "2026-12-05T09:00:00Z",
+      "content": "&lt;p&gt;Spring Boot microservices.&lt;/p&gt;"
+    }
+  ],
+  "meta": {"total": 2}
+}
