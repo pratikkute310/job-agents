@@ -11,6 +11,7 @@ import pytest
 from moto import mock_aws
 
 from jobagents.domain.models import Company, Job
+from jobagents.domain.profile import Profile
 from jobagents.integrations.aws import dynamo_table
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
@@ -71,11 +72,12 @@ def company_factory() -> Callable[..., Company]:
         cities: list[str] | None = None,
         tier: str = "watchlist",
         search: str = "",
+        company_id: str = "acme",
     ) -> Company:
         return Company.model_validate(
             {
-                "id": "acme",
-                "name": "Acme",
+                "id": company_id,
+                "name": company_id.title(),
                 "ats": ats,
                 "board": board,
                 "cities": cities if cities is not None else ["pune"],
@@ -104,3 +106,9 @@ def state_table() -> Iterator[Any]:
             ProvisionedThroughput={"ReadCapacityUnits": 5, "WriteCapacityUnits": 5},
         )
         yield dynamo_table("state")
+
+
+@pytest.fixture
+def profile() -> Profile:
+    """Targets Pune, Bangalore and Hyderabad (the defaults); no remote jobs."""
+    return Profile(title_include=["python"], title_exclude=["intern"], my_years=3, resumes={})

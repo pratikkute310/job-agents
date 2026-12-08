@@ -29,3 +29,8 @@ def get_param(name: str) -> str:
 def dynamo_table(name: str) -> Any:
     """A DynamoDB table resource (boto3 is untyped here, hence Any)."""
     return boto3.resource("dynamodb").Table(name)
+
+
+def sqs_client() -> Any:
+    """An SQS client (boto3 is untyped here, hence Any)."""
+    return boto3.client("sqs")
