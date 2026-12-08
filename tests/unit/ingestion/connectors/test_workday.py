@@ -62,3 +62,13 @@ async def test_workday_keeps_the_first_pages_total(company_factory):
     assert route.call_count == 3 and len(jobs) == 45
     offsets = [json.loads(call.request.content)["offset"] for call in route.calls]
     assert offsets == [0, 20, 40]
+
+
+@respx.mock
+async def test_workday_skips_entries_without_a_link_or_title(company_factory):
+    # Seen live on Salesforce: one entry without externalPath failed the whole company.
+    broken = [{"title": "No link"}, {"externalPath": "/job/x"}, {}]
+    respx.post(JOBS_URL).respond(json={"total": 4, "jobPostings": broken + _postings(1, 1)})
+    async with make_client() as c:
+        jobs = await get_connector("workday").fetch(company_factory("workday", BOARD), c)
+    assert [job.title for job in jobs] == ["Java Developer 1"]
