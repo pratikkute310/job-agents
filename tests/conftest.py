@@ -117,3 +117,50 @@ def company_factory() -> Callable[..., Company]:
 def profile() -> Profile:
     """Targets Pune, Bangalore and Hyderabad (the defaults); no remote jobs."""
     return Profile(title_include=["python"], title_exclude=["intern"], my_years=3, resumes={})
+
+
+class FakeTelegram:
+    """Records what the bot sends. `batches` are what get_updates returns, in order (an
+    exception in the list is raised); once they run out it sets `stop_when_empty`, or waits
+    forever like a real long poll."""
+
+    def __init__(self) -> None:
+        self.sent: list[str] = []
+        self.markups: list[dict[str, Any] | None] = []
+        self.answered: list[tuple[str, str]] = []
+        self.batches: list[list[dict[str, Any]] | Exception] = []
+        self.offsets: list[int | None] = []
+        self.stop_when_empty: asyncio.Event | None = None
+
+    async def send(self, html: str, reply_markup: dict[str, Any] | None = None) -> int:
+        self.sent.append(html)
+        self.markups.append(reply_markup)
+        return len(self.sent)
+
+    async def answer_callback(self, callback_id: str, text: str) -> None:
+        self.answered.append((callback_id, text))
+
+    async def get_updates(
+        self,
+        offset: int | None,
+        timeout: int,  # noqa: ASYNC109 - mirrors TelegramClient.get_updates
+    ) -> list[dict[str, Any]]:
+        self.offsets.append(offset)
+        if self.batches:
+            batch = self.batches.pop(0)
+            if isinstance(batch, Exception):
+                raise batch
+            return batch
+        if self.stop_when_empty is not None:
+            self.stop_when_empty.set()
+            return []
+        await asyncio.Event().wait()
+        return []
+
+    async def aclose(self) -> None:
+        pass
+
+
+@pytest.fixture
+def fake_telegram() -> FakeTelegram:
+    return FakeTelegram()

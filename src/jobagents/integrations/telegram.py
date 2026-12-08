@@ -1,4 +1,4 @@
-"""A small Telegram Bot API client (sync httpx): send a message, answer a button tap.
+"""A small async Telegram Bot API client: send a message, answer a button tap, poll for updates.
 
 The bot token is part of every API URL, so errors are re-raised as TelegramError with the
 URL left out, and httpx's own request log (which prints URLs) is kept quiet.
@@ -10,9 +10,8 @@ from typing import Any
 import httpx
 
 TIMEOUT_SECONDS = 10.0
+MAX_MESSAGE_CHARS = 4096
 
-logger = logging.getLogger(__name__)
-logger.setLevel(logging.INFO)
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
@@ -21,19 +20,14 @@ class TelegramError(Exception):
 
 
 class TelegramClient:
-    def __init__(
-        self, token: str, chat_id: str, dry_run: bool, http: httpx.Client | None = None
-    ) -> None:
+    def __init__(self, token: str, chat_id: str, http: httpx.AsyncClient | None = None) -> None:
         self._base = f"https://api.telegram.org/bot{token}"
         self._chat_id = chat_id
-        self._dry_run = dry_run
-        self._http = http or httpx.Client(timeout=TIMEOUT_SECONDS)
+        self._owns_http = http is None
+        self._http = http or httpx.AsyncClient(timeout=TIMEOUT_SECONDS)
 
-    def send(self, html: str, reply_markup: dict[str, Any] | None = None) -> None:
-        """Send an HTML message to the configured chat. With dry_run, only log it."""
-        if self._dry_run:
-            logger.info("dry run, not sent:\n%s", html)
-            return
+    async def send(self, html: str, reply_markup: dict[str, Any] | None = None) -> int:
+        """Send an HTML message to the configured chat; returns its message id."""
         payload: dict[str, Any] = {
             "chat_id": self._chat_id,
             "text": html,
@@ -42,22 +36,49 @@ class TelegramClient:
         }
         if reply_markup is not None:
             payload["reply_markup"] = reply_markup
-        self._call("sendMessage", payload)
+        result = await self._call("sendMessage", payload)
+        message_id = result.get("message_id") if isinstance(result, dict) else None
+        if not isinstance(message_id, int):
+            raise TelegramError("sendMessage failed: the reply has no message id")
+        return message_id
 
-    def answer_callback(self, callback_id: str, text: str) -> None:
+    async def answer_callback(self, callback_id: str, text: str) -> None:
         """Show a short notice to the user who tapped a button."""
-        if self._dry_run:
-            logger.info("dry run, callback %s not answered: %s", callback_id, text)
-            return
-        self._call("answerCallbackQuery", {"callback_query_id": callback_id, "text": text})
+        await self._call("answerCallbackQuery", {"callback_query_id": callback_id, "text": text})
 
-    def _call(self, method: str, payload: dict[str, Any]) -> None:
+    async def get_updates(
+        self,
+        offset: int | None,
+        timeout: int,  # noqa: ASYNC109 - Telegram's long-poll length, not a cancel timeout
+    ) -> list[dict[str, Any]]:
+        """Wait up to `timeout` seconds for messages and taps from `offset` on.
+
+        A PC has no public webhook address, so the bot long-polls. Telegram refuses this call
+        while a webhook is set.
+        """
+        payload = {"timeout": timeout} if offset is None else {"offset": offset, "timeout": timeout}
+        result = await self._call("getUpdates", payload, wait=timeout + TIMEOUT_SECONDS)
+        if not isinstance(result, list):
+            return []
+        return [update for update in result if isinstance(update, dict)]
+
+    async def aclose(self) -> None:
+        if self._owns_http:
+            await self._http.aclose()
+
+    async def _call(
+        self, method: str, payload: dict[str, Any], wait: float = TIMEOUT_SECONDS
+    ) -> Any:
         try:
-            response = self._http.post(f"{self._base}/{method}", json=payload)
+            response = await self._http.post(f"{self._base}/{method}", json=payload, timeout=wait)
         except httpx.HTTPError as error:
             raise TelegramError(f"{method} failed: {type(error).__name__}") from None
         if not response.is_success:
             raise TelegramError(f"{method} failed: {response.status_code} {_description(response)}")
+        try:
+            return response.json().get("result")
+        except ValueError:
+            return None
 
 
 def _description(response: httpx.Response) -> str:

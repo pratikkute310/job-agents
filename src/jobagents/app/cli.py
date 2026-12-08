@@ -2,14 +2,21 @@
 
 import argparse
 import asyncio
+import logging
 import sys
 from collections.abc import Coroutine
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy.exc import OperationalError
+
+from jobagents.app.runner import run_forever
+from jobagents.app.wiring import build_app, close_app
 from jobagents.core.envfile import apply_env_file
 from jobagents.core.settings import Settings
 from jobagents.storage.db import upgrade_database
+
+NO_DATABASE = "Postgres isn't running: docker compose up -d db"
 
 
 def run_async[T](coro: Coroutine[Any, Any, T]) -> T:
@@ -39,12 +46,43 @@ def main(argv: list[str] | None = None) -> int:
         parser.print_help()
         return 2
     apply_env_file(args.env_file)
+    if args.command == "run":
+        return _run(Settings())
     if args.command == "db-upgrade":
         upgrade_database(Settings().database_url)
         print("Database is up to date")
         return 0
     print(f"{args.command}: not implemented yet")
     return 1
+
+
+def _run(settings: Settings) -> int:
+    if not settings.telegram_bot_token.get_secret_value() or not settings.telegram_chat_id:
+        print(
+            "Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in .env first "
+            "(docs/guides/telegram-bot.md)",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        upgrade_database(settings.database_url)
+    except OperationalError:
+        print(NO_DATABASE, file=sys.stderr)
+        return 1
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    try:
+        run_async(_serve(settings))
+    except KeyboardInterrupt:
+        print("Stopped")
+    return 0
+
+
+async def _serve(settings: Settings) -> None:
+    ctx = await build_app(settings)
+    try:
+        await run_forever(ctx, asyncio.Event())
+    finally:
+        await close_app(ctx)
 
 
 if __name__ == "__main__":
