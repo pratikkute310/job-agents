@@ -180,3 +180,40 @@ class FakeTelegram:
 @pytest.fixture
 def fake_telegram() -> FakeTelegram:
     return FakeTelegram()
+
+
+class FakeLlm:
+    """Stands in for AnthropicLlm. `responses[task]` lists answers (or exceptions to raise)
+    in call order; every call is recorded in `calls`."""
+
+    def __init__(self) -> None:
+        self.responses: dict[str, list[Any]] = {}
+        self.calls: list[dict[str, Any]] = []
+
+    async def parse(
+        self,
+        *,
+        task: str,
+        model: str,
+        system: str,
+        user: str,
+        output: type[Any],
+        effort: str = "low",
+        max_tokens: int = 4000,
+    ) -> Any:
+        self.calls.append(
+            {"task": task, "model": model, "system": system, "user": user, "effort": effort}
+        )
+        queue = self.responses.get(task)
+        if not queue:
+            raise AssertionError(f"FakeLlm has no answer left for task {task!r}")
+        answer = queue.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        assert isinstance(answer, output), f"{task}: expected {output.__name__}"
+        return answer
+
+
+@pytest.fixture
+def fake_llm() -> FakeLlm:
+    return FakeLlm()
