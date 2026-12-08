@@ -53,3 +53,19 @@ def words_pattern(terms: list[str]) -> re.Pattern[str] | None:
         after = r"(?![a-z0-9])" if term[-1].isalnum() else ""
         parts.append(f"{before}{re.escape(term)}{after}")
     return re.compile("|".join(parts), re.IGNORECASE) if parts else None
+
+
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+# A digit, then digits, spaces, dots, dashes or brackets, ending in a digit. Only runs with
+# at least 10 digits count as phone numbers, so year ranges like "2019 - 2024" stay.
+_PHONE = re.compile(r"\+?\(?\d[\d \t().-]{8,}\d")
+
+
+def strip_contact_details(text: str) -> str:
+    """Remove email addresses and phone numbers, so they never reach an LLM prompt."""
+    text = _EMAIL.sub("[email removed]", text)
+    return _PHONE.sub(lambda m: "[phone removed]" if _digits(m.group()) >= 10 else m.group(), text)
+
+
+def _digits(text: str) -> int:
+    return sum(ch.isdigit() for ch in text)

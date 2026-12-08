@@ -1,6 +1,6 @@
 import hashlib
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -77,3 +77,32 @@ def test_job_without_city_dropped(p, make_job):
 def test_no_resumes_means_nothing_matches(test_profile, make_job):
     r = Prefilter(test_profile, {}, FakeEmbedder()).check(make_job(), DAY_NOON_IST)
     assert (r.keep, r.reason, r.best_resume) == (False, "low similarity", None)
+
+
+def test_prefilter_drops_old_jobs(p, make_job):
+    old = make_job(title="Python Backend Engineer", posted_at=DAY_NOON_IST - timedelta(days=8))
+    fresh = make_job(title="Python Backend Engineer", posted_at=DAY_NOON_IST - timedelta(days=6))
+    assert (p.check(old, DAY_NOON_IST).keep, p.check(old, DAY_NOON_IST).reason) == (
+        False,
+        "too old",
+    )
+    assert p.check(fresh, DAY_NOON_IST).reason != "too old"
+
+
+def test_prefilter_uses_freehire_experience_over_text(p, make_job):
+    job = make_job(experience_min=8, description="Python backend, 2+ years of experience")
+    assert p.check(job, DAY_NOON_IST).reason == "experience"
+
+
+def test_prefilter_keeps_a_close_match(test_profile, make_job):
+    same = "python backend fastapi aws"
+    job = make_job(title="python backend", description="fastapi aws")
+    r = Prefilter(test_profile, {"backend": same}, FakeEmbedder()).check(job, DAY_NOON_IST)
+    assert (r.keep, r.reason) == (True, "ok") and r.similarity > 0.99
+
+
+def test_embed_returns_the_job_vector(p, make_job):
+    vector = p.embed(make_job())
+    assert (
+        isinstance(vector, list) and len(vector) == 64 and all(isinstance(x, float) for x in vector)
+    )

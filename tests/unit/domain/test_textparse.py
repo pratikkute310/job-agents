@@ -6,6 +6,7 @@ from jobagents.domain.textparse import (
     html_to_text,
     parse_min_years,
     parse_workday_posted,
+    strip_contact_details,
     words_pattern,
 )
 
@@ -55,3 +56,12 @@ def test_words_pattern_matches_whole_words_and_symbols():
     assert not pattern.search("Internal tools") and pattern.search("Backend Intern")
     assert pattern.search("ASP.NET developer") and pattern.search("C++ engineer")
     assert words_pattern([" ", ""]) is None
+
+
+def test_strip_contact_details_removes_emails_and_phones_but_not_years():
+    text = (
+        "Jane | jane.doe+jobs@mail.example.co.in | +91 98765 43210 | (020) 2765-4321\n2019 - 2024"
+    )
+    out = strip_contact_details(text)
+    assert "jane.doe" not in out and "98765" not in out and "2765" not in out
+    assert "2019 - 2024" in out
