@@ -41,3 +41,15 @@ def parse_workday_posted(text: str, now: datetime) -> datetime | None:
     if match:
         return now - timedelta(days=int(match.group(1)))
     return None
+
+
+def words_pattern(terms: list[str]) -> re.Pattern[str] | None:
+    """Match any term as a whole word: "intern" not in "Internal", but ".net" in "ASP.NET"."""
+    parts = []
+    for term in (t.strip().lower() for t in terms):
+        if not term:
+            continue
+        before = r"(?<![a-z0-9])" if term[0].isalnum() else ""
+        after = r"(?![a-z0-9])" if term[-1].isalnum() else ""
+        parts.append(f"{before}{re.escape(term)}{after}")
+    return re.compile("|".join(parts), re.IGNORECASE) if parts else None

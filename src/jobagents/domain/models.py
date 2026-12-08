@@ -1,7 +1,7 @@
-"""Core domain models: companies, jobs as fetched, jobs as tracked, and alert decisions."""
+"""Domain models: companies, jobs as a platform lists them, jobs a search found, jobs stored."""
 
+import re
 from datetime import datetime
-from hashlib import blake2b
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
@@ -10,6 +10,7 @@ from jobagents.domain.location import normalise_city_names
 
 AtsName = Literal["greenhouse", "lever", "ashby", "smartrecruiters", "workday"]
 Tier = Literal["watchlist", "normal"]
+JobStatus = Literal["found", "dropped", "kept", "duplicate", "scored", "shortlisted"]
 
 MAX_DESCRIPTION_CHARS = 4000
 
@@ -50,29 +51,46 @@ class RawJob(BaseModel):
         return value[:MAX_DESCRIPTION_CHARS]
 
 
-class Job(RawJob):
-    """A new job we've decided to track, tied to its company and target city."""
+class JobCandidate(BaseModel):
+    """A job found by a search, from freehire or a watched company's board."""
 
-    company_id: str
-    company_name: str
-    source: AtsName
-    city: str
+    source: str  # "freehire", or the hiring platform for a watched company
+    external_id: str
+    origin: str = ""  # where freehire found it (linkedin, naukri, ...)
+    title: str
+    company: str
+    location_text: str
+    city: str  # the matched target city, "" when none matched
+    url: str
+    posted_at: datetime | None
+    description: str = ""
+    skills: list[str] = []
+    experience_min: int | None = None
+
+    @field_validator("description")
+    @classmethod
+    def _truncate_description(cls, value: str) -> str:
+        return value[:MAX_DESCRIPTION_CHARS]
+
+    @property
+    def dedupe_key(self) -> str:
+        """The same posting from two sources gets the same key: company | title | city."""
+        return f"{_norm(self.company)}|{_norm(self.title)}|{self.city}"
+
+
+class StoredJob(JobCandidate):
+    """A job saved in the database."""
+
+    id: int
     first_seen_at: datetime
-
-    @property
-    def key(self) -> str:
-        return f"{self.company_id}:{self.external_id}"
-
-    @property
-    def key_hash(self) -> str:
-        """16 hex chars: short enough for Telegram callback data, stable across runs."""
-        return blake2b(self.key.encode(), digest_size=8).hexdigest()
+    status: JobStatus
+    apply_url: str | None = None  # the employer's own page, after freehire's redirect
+    ats: str | None = None
+    ats_board: str | None = None
 
 
-class AlertDecision(BaseModel):
-    """What the fast filter decided to do with a job, and why."""
+_NON_ALNUM = re.compile(r"[^a-z0-9]+")
 
-    level: Literal["instant", "digest", "drop"]
-    reason: str
-    similarity: float
-    best_resume: str | None
+
+def _norm(text: str) -> str:
+    return _NON_ALNUM.sub(" ", text.lower()).strip()

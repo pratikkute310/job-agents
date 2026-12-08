@@ -2,7 +2,12 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from jobagents.domain.textparse import html_to_text, parse_min_years, parse_workday_posted
+from jobagents.domain.textparse import (
+    html_to_text,
+    parse_min_years,
+    parse_workday_posted,
+    words_pattern,
+)
 
 
 @pytest.mark.parametrize(
@@ -42,3 +47,11 @@ def test_parse_workday_posted():
     assert parse_workday_posted("Posted 3 Days Ago", now) == now - timedelta(days=3)
     assert parse_workday_posted("Posted 30+ Days Ago", now) == now - timedelta(days=30)
     assert parse_workday_posted("soon", now) is None
+
+
+def test_words_pattern_matches_whole_words_and_symbols():
+    pattern = words_pattern(["intern", ".net", "c++", " "])
+    assert pattern is not None
+    assert not pattern.search("Internal tools") and pattern.search("Backend Intern")
+    assert pattern.search("ASP.NET developer") and pattern.search("C++ engineer")
+    assert words_pattern([" ", ""]) is None

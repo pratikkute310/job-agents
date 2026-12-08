@@ -8,7 +8,7 @@ EXAMPLES = Path(__file__).parents[3] / "config" / "examples"
 
 def test_example_config_loads():
     p = load_profile(EXAMPLES)
-    assert p.target_cities == ["pune", "bangalore", "hyderabad"]
+    assert p.target_cities == ["pune", "bangalore", "hyderabad", "mumbai"]
     cs = load_companies(EXAMPLES)
     assert {c.ats for c in cs} >= {"greenhouse", "workday"}
     assert all(r.strip() for r in load_resumes(EXAMPLES, p).values())
@@ -29,6 +29,6 @@ def test_companies_csv_saved_by_excel_with_a_bom_loads(tmp_path):
     assert [c.id for c in load_companies(tmp_path)] == ["acme"]
 
 
-def test_profile_quiet_hours_are_times():
+def test_profile_saved_search_times_are_times():
     p = load_profile(EXAMPLES)
-    assert (p.quiet_start, p.quiet_end) == (time(23, 0), time(7, 0))
+    assert p.saved_search_times == [time(9, 0), time(18, 0)]
