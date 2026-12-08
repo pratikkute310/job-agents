@@ -9,8 +9,11 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.20.1",
+    "anthropic>=2.18.0",
+    "apscheduler>=3.11,<4",
     "fastembed>=0.9",
     "httpx>=0.29",
+    "langgraph>=1.2.25",
     "numpy>=2.5",
     "pgvector>=0.5.1",
     "psycopg[binary]>=3.2",

@@ -14,7 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from jobagents.domain.models import Company, Job
+from jobagents.domain.models import Company, JobCandidate, StoredJob
 from jobagents.domain.profile import Profile
 from jobagents.storage.db import make_engine, make_sessions, upgrade_database
 
@@ -51,26 +51,42 @@ async def sessions(db_url: str) -> AsyncIterator[async_sessionmaker[AsyncSession
     await engine.dispose()
 
 
-@pytest.fixture
-def make_job() -> Callable[..., Job]:
-    """Build a Job with sensible defaults; override any field by keyword."""
+JOB_DEFAULTS: dict[str, Any] = {
+    "source": "greenhouse",
+    "external_id": "123",
+    "origin": "",
+    "title": "Backend Engineer",
+    "company": "Acme",
+    "location_text": "Pune, India",
+    "city": "pune",
+    "url": "https://example.com/1",
+    "posted_at": None,
+    "description": "Python FastAPI AWS",
+}
 
-    def _make(**overrides: Any) -> Job:
-        fields: dict[str, Any] = {
-            "company_id": "acme",
-            "company_name": "Acme",
-            "source": "greenhouse",
-            "external_id": "123",
-            "title": "Backend Engineer",
-            "location_text": "Pune, India",
-            "url": "https://example.com/1",
-            "posted_at": None,
-            "description": "Python FastAPI AWS",
-            "city": "pune",
+
+@pytest.fixture
+def make_job() -> Callable[..., JobCandidate]:
+    """Build a JobCandidate with sensible defaults; override any field by keyword."""
+
+    def _make(**overrides: Any) -> JobCandidate:
+        return JobCandidate(**{**JOB_DEFAULTS, **overrides})
+
+    return _make
+
+
+@pytest.fixture
+def make_stored_job() -> Callable[..., StoredJob]:
+    """Build a StoredJob (a candidate with an id, status and first-seen time)."""
+
+    def _make(**overrides: Any) -> StoredJob:
+        fields = {
+            **JOB_DEFAULTS,
+            "id": 1,
             "first_seen_at": datetime(2026, 12, 7, tzinfo=UTC),
+            "status": "found",
         }
-        fields.update(overrides)
-        return Job(**fields)
+        return StoredJob(**{**fields, **overrides})
 
     return _make
 
@@ -116,7 +132,7 @@ def company_factory() -> Callable[..., Company]:
 @pytest.fixture
 def profile() -> Profile:
     """Targets Pune, Bangalore and Hyderabad (the defaults); no remote jobs."""
-    return Profile(title_include=["python"], title_exclude=["intern"], my_years=3, resumes={})
+    return Profile(title_exclude=["intern"], my_years=3, resumes={})
 
 
 class FakeTelegram:
@@ -164,3 +180,40 @@ class FakeTelegram:
 @pytest.fixture
 def fake_telegram() -> FakeTelegram:
     return FakeTelegram()
+
+
+class FakeLlm:
+    """Stands in for AnthropicLlm. `responses[task]` lists answers (or exceptions to raise)
+    in call order; every call is recorded in `calls`."""
+
+    def __init__(self) -> None:
+        self.responses: dict[str, list[Any]] = {}
+        self.calls: list[dict[str, Any]] = []
+
+    async def parse(
+        self,
+        *,
+        task: str,
+        model: str,
+        system: str,
+        user: str,
+        output: type[Any],
+        effort: str = "low",
+        max_tokens: int = 4000,
+    ) -> Any:
+        self.calls.append(
+            {"task": task, "model": model, "system": system, "user": user, "effort": effort}
+        )
+        queue = self.responses.get(task)
+        if not queue:
+            raise AssertionError(f"FakeLlm has no answer left for task {task!r}")
+        answer = queue.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        assert isinstance(answer, output), f"{task}: expected {output.__name__}"
+        return answer
+
+
+@pytest.fixture
+def fake_llm() -> FakeLlm:
+    return FakeLlm()

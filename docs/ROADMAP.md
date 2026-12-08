@@ -4,8 +4,8 @@ Spec: [architecture/design.md](architecture/design.md) (v4, §14). Dates are par
 
 | # | Milestone | You can use it when… | Target | State |
 |---|---|---|---|---|
-| M0 | Clean slate: remove AWS code, Postgres in Docker, migrations, settings, `jobagents` CLI, bot skeleton | `/status` answers on Telegram | Dec 9–11 | in review: [plan](plans/v4-m0-m1-find-and-score.md), Tasks 1–5 |
-| M1 | Find and score: prompt to filters, freehire, watched companies, de-dup, prefilter, scoring, saved searches, cost log and cap | `/find …` returns scored jobs on your phone | Dec 12–19 | next: same plan, Tasks 6–14 |
+| M0 | Clean slate: remove AWS code, Postgres in Docker, migrations, settings, `jobagents` CLI, bot skeleton | `/status` answers on Telegram | Dec 9–11 | ✅ done: [PR #9](https://github.com/pratikkute310/job-agents/pull/9) |
+| M1 | Find and score: prompt to filters, freehire, watched companies, de-dup, prefilter, scoring, saved searches, cost log and cap | `/find …` returns scored jobs on your phone | Dec 12–19 | ✅ done, in review: [plan](plans/v4-m0-m1-find-and-score.md), Tasks 6–14 |
 | M2 | Resume: template from your file, fact bank, master refresh, tailor ⇄ verify, PDF, approval cards with pause and resume | each good job arrives with a tailored PDF | Dec 20–30 | plan written when M1 is merged |
 | M3 | Apply: Greenhouse, Lever and Ashby adapters, answer bank, hand-over, screenshots, caps | tapping Approve submits the application | Dec 31–Jan 9 | later |
 | M4 | People and outreach: people search, ranking, Hunter, drafts, style check, Gmail send, LinkedIn cards | referral emails go out after your tap | Jan 10–19 | later |

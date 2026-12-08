@@ -23,3 +23,12 @@ def test_env_file_never_overrides_the_real_environment(tmp_path, monkeypatch: py
 
 def test_missing_env_file_is_fine(tmp_path):
     assert load_env_file(tmp_path / "none") == {}
+
+
+def test_an_empty_value_leaves_the_variable_unset(tmp_path, monkeypatch: pytest.MonkeyPatch):
+    # An empty ANTHROPIC_API_KEY= must not hide the `ant auth login` sign-in.
+    monkeypatch.delenv("JA_TEST_EMPTY", raising=False)
+    env = tmp_path / ".env"
+    env.write_text("JA_TEST_EMPTY=\n", encoding="utf-8")
+    apply_env_file(env)
+    assert "JA_TEST_EMPTY" not in os.environ

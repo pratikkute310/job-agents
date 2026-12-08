@@ -9,24 +9,29 @@ from jobagents.domain.location import normalise_city_names
 
 
 class Profile(BaseModel):
+    """Keys from older profiles (title_include, quiet hours, alert thresholds) are ignored."""
+
     target_cities: list[str] = ["pune", "bangalore", "hyderabad"]
     include_remote_india: bool = False
-    # A title must contain one of these words (case-insensitive) for an instant alert...
-    title_include: list[str]
-    # ...and none of these, or the job is dropped.
+    # A job whose title has any of these words (case-insensitive, whole word) is dropped.
     title_exclude: list[str]
     my_years: float  # e.g. 3.5
     # Drop jobs asking for more than my_years + max_years_gap.
     max_years_gap: int = 2
-    # Cosine similarity between the job and the closest resume. bge-small scores real jobs
-    # between about 0.54 and 0.75: a wanted title needs instant_min_similarity for an instant
-    # alert, any other title needs digest_min_similarity to reach the digest.
-    instant_min_similarity: float = 0.62
-    digest_min_similarity: float = 0.68
+    # Cosine similarity (bge-small) between a job and your closest resume; real jobs score
+    # about 0.54 to 0.75. Below this, a job is dropped before any paid scoring.
+    prefilter_min_similarity: float = 0.60
+    # Jobs the scorer rates below this are dropped.
+    min_fit_score: int = 70
+    # Jobs posted longer ago than this are dropped.
+    max_age_days: int = 7
+    # At most this many jobs from one search go to the paid scorer, best similarity first.
+    max_scored_per_search: int = 40
+    # When saved searches run, in `timezone`.
+    saved_search_times: list[time] = [time(9, 0), time(18, 0)]
+    # Claude spend stops for the month at this amount.
+    llm_monthly_budget_usd: float = 20.0
     timezone: str = "Asia/Kolkata"
-    # Instant alerts become digest items between quiet_start and quiet_end (wraps midnight).
-    quiet_start: time = time(23, 0)
-    quiet_end: time = time(7, 0)
     # Resume name -> path relative to the config root.
     resumes: dict[str, str]
 

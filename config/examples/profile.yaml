@@ -1,26 +1,28 @@
-# Example profile: committed to git, used by tests and the staging stack.
-# Your real profile goes in config/local/profile.yaml (git-ignored),
-# and in prod it is uploaded to the private S3 config bucket.
+# Example profile: committed to git and used by tests.
+# Your real profile goes in config/local/profile.yaml (git-ignored).
 
-target_cities: [pune, bangalore, hyderabad]
+target_cities: [pune, bangalore, hyderabad, mumbai]
 include_remote_india: false
 
-# A job title must contain one of these (case-insensitive) to be considered
-title_include: [python, backend, "ai engineer", "ml engineer", genai, llm]
-# ...and none of these
+# A job whose title has any of these words (whole word, any case) is dropped
 title_exclude: [intern, internship, principal, director, sales, android, ios]
 
 my_years: 3
-max_years_gap: 2          # drop jobs asking for more than my_years + this
+max_years_gap: 2               # drop jobs asking for more than my_years + this
 
-# Cosine similarity between job text and your closest resume (bge-small scores
-# real jobs between about 0.54 and 0.75, so small steps matter)
-instant_min_similarity: 0.62   # at or above, with a title_include word: instant Telegram alert
-digest_min_similarity: 0.68    # other titles need this much to reach the twice-daily digest
+# Cosine similarity between the job and your closest resume (bge-small scores real jobs
+# between about 0.54 and 0.75). Below this, a job is dropped before the paid scorer sees it.
+prefilter_min_similarity: 0.60
+min_fit_score: 70              # the scorer's 0-100 fit; below this a job is dropped
+max_age_days: 7                # drop jobs posted longer ago
+max_scored_per_search: 40      # at most this many jobs per search go to the paid scorer
 
+# Saved searches run at these times (in `timezone`)
+saved_search_times: ["09:00", "18:00"]
 timezone: Asia/Kolkata
-quiet_start: "23:00"      # instant alerts become digest items until quiet_end
-quiet_end: "07:00"
+
+# Claude spend stops for the month at this amount (also set a limit in the Anthropic Console)
+llm_monthly_budget_usd: 20
 
 # name -> path relative to the config root
 resumes:
