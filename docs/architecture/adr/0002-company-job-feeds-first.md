@@ -1,6 +1,6 @@
 # 0002. Watch company hiring-platform feeds first
 
-- **Status:** Accepted
+- **Status:** Superseded by [0005](0005-open-job-search-via-freehire.md)
 - **Date:** 2026-12-07
 
 ## Context

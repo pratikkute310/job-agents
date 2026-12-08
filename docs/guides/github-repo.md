@@ -5,7 +5,7 @@ Repository: `pratikkute310/job-agents` (public). Public is deliberate: recruiter
 ## Already done during setup
 
 - Repository created and the project pushed.
-- CI (`.github/workflows/ci.yml`) runs on every pull request and on pushes to `main`.
+- CI (`.github/workflows/ci.yml`) runs on every pull request and on pushes to `main`. It starts a Postgres + pgvector service container, so the database tests run there too.
 - Dependabot opens weekly update PRs for Python packages and GitHub Actions.
 - Commits from this machine use your GitHub **noreply** email (set in this repo's git config), so your personal email isn't published in commit history.
 
@@ -18,10 +18,7 @@ In the repository on github.com → **Settings**:
    - Tick **Restrict deletions**, **Block force pushes**, **Require a pull request before merging** (required approvals: **0**, since you can't approve your own PR), and **Require status checks to pass** → add the check **`test`**.
    - Create.
 2. **Code security**: turn on **Dependabot alerts**, **Dependabot security updates**, **Secret scanning** and **Push protection**.
-3. **Actions → General → Workflow permissions**: **Read repository contents** (the default). The deploy workflow asks for more itself.
+3. **Actions → General → Workflow permissions**: **Read repository contents** (the default).
 4. On your GitHub account (not the repo) → **Settings → Emails**: tick **Keep my email addresses private** and **Block command line pushes that expose my email**.
 
-## Later, at Phase 1 Task 17
-
-- **Settings → Environments → New environment** `prod` → **Required reviewers**: you. Prod deploys then wait for your click.
-- **Settings → Secrets and variables → Actions → Variables**: `AWS_DEPLOY_ROLE_ARN`, `TF_STATE_BUCKET`, `ECR_REPOSITORY_URL` (values come from the Terraform bootstrap outputs). These aren't secrets: AWS access uses GitHub OIDC, so there are no AWS keys in GitHub at all.
+CI needs no secrets: its tests use fakes for Claude and Telegram, and the Postgres password in the workflow only works inside the throwaway container.

@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.12, uv, httpx, pydantic v2, pydantic-settings, SQLAlchemy 2.0 (async) + psycopg 3 + Alembic + pgvector, LangGraph, anthropic, APScheduler 3.x, fastembed (bge-small), pytest + respx, ruff, mypy --strict, import-linter.
 
-**Spec:** [docs/architecture/design-v4.md](../architecture/design-v4.md) (approved 2026-12-08); after Task 5 it lives at `docs/architecture/design.md`.
+**Spec:** [docs/architecture/design.md](../architecture/design.md) (v4, approved 2026-12-08).
 
 ## Global Constraints
 

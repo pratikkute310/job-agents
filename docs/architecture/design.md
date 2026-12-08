@@ -1,342 +1,360 @@
-# Job Agents: final design (v3)
+# Job Agents v4: an AI agent that finds jobs, tailors your resume, applies and asks for referrals
 
-Date: 2026-12-07 · Status: **approved** (v3) · Type: side project, for personal use and the resume
+Status: approved 2026-12-08 · Replaces the v3 design (instant alerts on AWS), which stays in git history
 
----
+## 1. What this is and why
 
-## 0. One-page summary
+A personal AI job-search agent for one person: a backend developer (Node.js and Java, 3.5 years) looking for roles in Pune, Bangalore, Hyderabad and Mumbai.
 
-**What:** a multi-agent job-search assistant.
-- It spots new IT jobs in Pune / Bangalore / Hyderabad and **alerts your phone within minutes**.
-- It picks the right one of your 3 resumes and tailors it without inventing anything.
-- It drafts referral messages and emails to the right people.
-- It acts only after your one-tap approval.
+v3 watched a fixed list of 46 companies and sent instant alerts. That is too narrow: most good openings are at companies not on any hand-made list. v4 changes the idea. You describe the jobs you want in a prompt, and the agent:
 
-**How:** Python agents built with **LangGraph + LangChain**, **RAG** on Postgres/pgvector, **Claude** models, an **MCP** server, and **LangSmith** evals. It runs on **AWS serverless** (Lambda, SQS, EventBridge, DynamoDB, S3), set up with **Terraform** and deployed by **GitHub Actions**. A small PC worker does anything that needs your LinkedIn or Naukri login.
+1. finds matching openings anywhere,
+2. scores how well you fit each one,
+3. writes a resume tailored to that job, in your own resume template,
+4. applies after you approve on Telegram,
+5. finds people at that company who could refer you, and their work emails,
+6. drafts a short, human-sounding referral message,
+7. sends the email after you approve; LinkedIn notes are sent by you,
+8. tracks every application, contact and reply.
 
-**Cost:** about **₹1,000–1,700 a month** (balanced), or about **₹350–600** (cheapest). Almost all of it is AI usage. AWS stays inside its permanent free allowances, and new-account credits cover even that for the first months.
+ApplyFly (applyflyai.com) is the closest product: it finds roles, rewrites the resume per job, fills Greenhouse, Lever, Ashby and LinkedIn forms in "Supervisor" or "Autopilot" mode, and emails people who post hiring messages. v4 does the same for one user, with approval on every outbound action, and without automating LinkedIn.
 
-**Time:** about 7–8 weeks part-time for the core. Browser auto-apply/invite is an optional extra 2 weeks.
+It is also a portfolio project: it should show production-grade engineering (tests, CI, evals, typed code, observability) with Python, LangGraph, Claude, RAG-style grounding and Playwright.
 
-**Why this stack:** it matches what 2026 AI-engineering job posts ask for (§12). Agents, RAG, evals, MCP, cloud, CI/CD and observability come up again and again; Kubernetes and GPUs don't for this kind of role. The stack also costs almost nothing when idle.
+Order of work: build everything and run it on the laptop first; deploy only at the end (see the project memory "build order: local first").
 
----
+## 2. Goals, non-goals, anti-goals
 
-## 1. Goals, non-goals
+**Goals**
+- A prompt like "backend Node/Java roles, Pune or Bangalore, 3–5 years, product companies" returns scored, de-duplicated jobs on your phone within a few minutes.
+- Saved prompts run by themselves twice a day.
+- Every tailored resume uses only facts from your real resume (zero invented experience), in your own template, as a PDF.
+- Greenhouse, Lever and Ashby applications are filled and submitted by the agent after one tap.
+- For each approved job, 2–3 people who could refer you are found, with a verified work email where possible.
+- Referral emails go out from your Gmail after one tap; LinkedIn notes arrive ready to paste.
+- **Headline success measure:** about 10 minutes a day on Telegram is enough to send 5 tailored applications and 5 referral asks.
 
-| Goal | Target |
-|---|---|
-| **Instant alerts** | your top ~150 target companies: phone alert ≤ 5 min after posting · all ~1,000 companies: ≤ 30–60 min · LinkedIn/Naukri: ≤ 15 min, best effort (§3) |
-| Match quality | ≥ 80% agreement with your own apply/skip on a labelled set |
-| Honesty | 0 invented facts in tailored resumes (verifier + eval) |
-| Speed | tailored resume + drafts ready ≤ 2 min after you tap **Tailor** |
-| Cost | ≤ $20/month, enforced by a hard spending cap in code |
-| Resume proof | public repo, live demo with fake data, measured numbers, eval results |
+**Non-goals**
+- Automating LinkedIn in any way: no logged-in scraping, connection requests, messages or Easy Apply.
+- Auto-applying on LinkedIn, Naukri, Workday or company-specific portals. For those the agent sends you the link and the files.
+- Solving CAPTCHAs or getting past bot protection.
+- A product for other people (freehire's free API is licensed for personal, non-commercial use).
+- Deployment, until the last milestone.
+- Instant (≤ 5 minute) alerts. v3's alert pipeline is retired; watched companies become one more job source.
 
-**Non-goals (dropped on purpose to save money and complexity):**
-- **Kubernetes in production** (EKS alone is $73/month).
-- **Self-hosted GPU models** (they cost more than all the Claude usage). Open models are only tested locally with Ollama.
-- **Kafka / Redis / Prometheus / Argo CD:** AWS-managed equivalents are free at this size.
-- **Multi-user SaaS.**
-- **Solving CAPTCHAs or other anti-bot tricks.**
-- **Collecting personal emails or phone numbers.**
+**Anti-goals** (failure even if everything "works")
+- Anything that gets your LinkedIn or Gmail account restricted.
+- Anything sent or submitted that you did not approve, or that differs from what you approved.
+- A resume or message that claims experience you don't have.
+- Contacting the same person repeatedly, or many people at one company at once.
+- AI-sounding messages that embarrass you.
+- Personal data (resume, contact details, salary answers, tokens) in the public repo.
+- Running costs creeping past the monthly cap.
 
----
+## 3. Constraints
 
-## 2. Architecture
+- **Cost: near-free.** Free tiers everywhere except Claude. Claude spend has a monthly hard cap in code (default $20) on top of a spend limit set in the Anthropic Console.
+- **Platform:** Windows 11 laptop, PowerShell, Python 3.12 with uv, Docker Desktop (installed), Node 24 (installed).
+- **One user,** one Telegram chat, one Gmail account. All times are India time (Asia/Kolkata).
+- **Secrets** live only in the git-ignored `.env` and `local_cache/`. Personal data lives only in the git-ignored `config/local/`. Nothing personal is committed.
+- **No personal data in third-party requests** beyond what the action needs: search queries carry company and role words, Hunter gets a person's name and company domain, freehire gets a generic `User-Agent` (`job-agents/0.x`, no name or repo URL).
+- **freehire terms:** keyless use is personal and non-commercial, 300 requests a minute per IP.
+- **Hunter free plan:** 50 credits a month (finding an email costs 1 credit, verifying costs 0.5), which is about 30–40 verified emails a month. **Decision: stay on the free plan.** Credits go to the best jobs; other contacts get a LinkedIn note card. Upgrading later (Starter: 2,000 credits a month) changes only a setting.
+- **Brave Search API:** pay-as-you-go at about $5 per 1,000 queries, with up to $20 of free usage a month (about 4,000 queries).
+- **Repo conventions stay:** TDD, `uv run poe check` (ruff, ruff format, mypy --strict, import-linter layers, pytest), Conventional Commits, one PR per step, PR merged only when you say so.
 
-```mermaid
-flowchart LR
-  subgraph AWS["AWS ap-south-1 (Mumbai) — serverless, pay only when work happens"]
-    EB[EventBridge Scheduler<br/>every 2 / 15 / 30 min] --> DISP[Dispatcher λ]
-    DISP -->|company batches| Q1[[SQS: scan]]
-    Q1 --> SCAN[Scanner λ<br/>async httpx, ATS feeds]
-    SCAN <--> DDB[(DynamoDB<br/>seen-jobs · caps · idempotency)]
-    SCAN -->|new job| Q2[[SQS: new-jobs]]
-    Q2 --> FAST[Fast filter λ<br/>rules + embeddings, no LLM]
-    FAST --> TG[Telegram push alert]
-    FAST --> Q3[[SQS: agent-tasks]]
-    Q3 --> AG[Agent runner λ<br/>LangGraph graphs]
-    AG <--> PG[(Supabase Postgres + pgvector<br/>tracker · RAG · checkpoints · memory)]
-    AG --> S3[(S3: resumes/PDFs)]
-    API[API λ — FastAPI<br/>Function URL] <--> TG
-    API <--> PG
-    CF[CloudFront + S3<br/>Next.js dashboard] --> API
-    COG[Cognito login] --- CF
-    MCP[MCP server λ] --> PG
-  end
-  AG --> LLM[Claude API<br/>Haiku 5.5 · Sonnet 5.5]
-  AG -. traces/evals .-> LS[LangSmith]
-  GM[Gmail] -->|push via Google Pub/Sub| API
-  API --> GM
-  PCW[PC worker — Playwright<br/>your signed-in Chrome] <-->|HTTPS long-poll| API
-  PCW --> LI[(LinkedIn · Naukri)]
+## 4. Approaches considered
+
+**How to build it** (picked: A)
+
+| | Approach | Trade-off |
+|---|---|---|
+| **A** | **Python + LangGraph on this repo** | Keeps the connectors, parsing, Telegram client, tests and CI. LangGraph can pause a job for days waiting for approval and resume exactly where it stopped. Adds Python/LangGraph/Playwright to a Node/Java resume. You work in your second language. |
+| B | TypeScript/Node, fresh repo | Your strongest language, Playwright is native. Throws away ~180 tests of working code; your resume already shows TypeScript agents. |
+| C | Claude Managed Agents | Least code, Anthropic hosts the loop. Beta, bills hosted runtime on top of tokens, browser work must still run on the laptop, shows less engineering. |
+
+**How hands-off it is** (picked: approve each)
+
+| | Mode | Trade-off |
+|---|---|---|
+| **A** | **Approve each** application and email on Telegram; LinkedIn notes sent by you | Safe, still mostly automatic; costs a tap per action. |
+| B | Autopilot for forms and email with daily caps | Faster; a bad resume or wrong address goes out unseen. |
+| C | Full automation including LinkedIn via your browser | Closest to ApplyFly; highest ban risk, breaks when LinkedIn changes pages. |
+
+## 5. The daily flow (agreed)
+
+1. **Find.** You send `/find <prompt>` in Telegram. The agent turns the prompt into search filters, searches freehire plus the watched companies' job boards, drops duplicates and jobs older than 7 days. You can save a prompt with `/save`; saved prompts run at 09:00 and 18:00 IST.
+2. **Score.** Each job gets a 0–100 fit score against your resume with short reasons, plus a keyword coverage figure ("covers 18 of 22 keywords"). Below 70 is dropped. The scorer also picks which base resume fits (Node.js or Java).
+3. **Tailor.** The agent writes a tailored resume PDF in your template from your real facts only. To keep cost in check it does this automatically for the 5 best new jobs a day (configurable); every other job that passed is in the results list with a **Tailor** button. A short cover letter is written only when the application form asks for one.
+4. **Approve.** One Telegram card per job:
+   ```
+   🟢 Backend Engineer · Razorpay · Bangalore   fit 84 · 18/22 keywords
+   Why: Node + AWS Lambda, payments microservices
+   📄 resume-razorpay.pdf · 3 form answers ▸
+   [Approve & apply]  [Skip]
+   ```
+   Replying to a card with text ("shorter summary", "mention Kafka") revises it and sends a new card.
+5. **Apply.** On approval the agent fills and submits Greenhouse, Lever and Ashby forms. Anything else, or anything unexpected, becomes "apply yourself": the card gets the link and the files.
+6. **Find referrers.** For each approved job: 2–3 people at that company found through public web search, ranked, with work emails from Hunter where the budget allows.
+7. **Reach out.** A short referral email and a LinkedIn note per person, in a natural voice. The email is sent from your Gmail after you tap Approve; the LinkedIn note is a card with the profile link for you to send yourself. One follow-up email after 5 days with no reply, also approved by you.
+8. **Track.** Every job, application, person, message and reply is stored. `/status` and `/today` show the pipeline; a web dashboard comes later.
+
+**Daily limits:** at most 15 applications and 10 emails a day. On Hunter's free plan, new email addresses run at about one a day, so in practice most contacts get a LinkedIn note card and emails go to the best jobs.
+
+## 6. Architecture
+
+### 6.1 How it runs
+
+One command on the laptop, `uv run jobagents run`, starts one Python process with three parts:
+
+- **Telegram bot** (long polling, no webhook needed): commands and button taps.
+- **Scheduler** (APScheduler): saved searches at 09:00 and 18:00 IST, reply check every 15 minutes, follow-up check daily at 10:00.
+- **Worker:** runs the LangGraph graphs.
+
+Postgres 17 with pgvector runs in Docker (`docker compose up -d`). A CLI also exposes each step for testing and debugging (`jobagents find "<prompt>"`, `jobagents tailor <job-id>`, `jobagents apply <job-id> --dry-run`).
+
+```
+ Telegram ⇄ bot ─┐                     ┌─ freehire API, ATS connectors
+ Scheduler ──────┼─► LangGraph graphs ─┼─ Claude (Haiku 5.5 / Sonnet 5.5)
+                 │   (search, job,     ├─ Playwright (forms, PDF render)
+ CLI ────────────┘    outreach)        ├─ Brave Search, Hunter
+                          │            └─ Gmail API
+                     Postgres + pgvector (jobs, people, drafts, approvals,
+                                          LangGraph checkpoints, cost log)
 ```
 
-**Design rules that keep it cheap and fast:**
-- **No servers left running.** Every compute piece is a Lambda (ARM/Graviton, packaged as a container image in ECR) that runs only when there's work.
-- **Lambdas sit outside any private network (VPC).** That avoids the ~$35/month NAT Gateway charge.
-- **The busy, repetitive checks** ("have I seen this job?", daily caps, "already sent?") go to **DynamoDB**, which is free. Postgres is touched only when something new happens, which keeps it inside Supabase's free tier.
-- **No AI on the scanning path.** Fetching job feeds is plain async HTTP, and AI is used only after a job passes the cheap filters.
-- **Agents pause for free.** A LangGraph run waiting for your approval is saved in Postgres and the Lambda exits, so nothing is billed while it waits. Your tap on Telegram resumes it.
-- **One DynamoDB item per company** holds a hash of its current job list plus the job ids. Each poll costs 1 read; only when the hash changes does the Scanner compare lists and send out the new jobs. That keeps lookups at ~1 per second, inside the free 25 read/write units.
-- **Lambdas connect to Postgres through Supabase's pooler** (transaction mode). Prepared statements are turned off in psycopg (`prepare_threshold=None`), as that mode requires. This avoids running out of connections when many Lambdas run at once.
-- **New AWS accounts may start with a low Lambda concurrency limit** (as low as 10). Throttling uses the SQS trigger's *maximum concurrency* setting, not reserved concurrency. Ask AWS for a quota increase on day one (it's free).
+### 6.2 The graphs
 
----
+LangGraph orchestrates; each node calls Claude through the official Anthropic Python SDK (not LangChain chat wrappers) with structured outputs (`client.messages.parse`). Graph state is saved by the LangGraph Postgres checkpointer, so a graph paused for approval survives restarts. An approval tap resumes the graph with the decision (`interrupt()` / `Command(resume=…)`).
 
-## 3. Instant job alerts
+1. **Search graph** (per `/find` or saved search): prompt → filters → fetch (freehire + watched companies) → resolve real apply URL and detect the ATS → de-duplicate → rule and embedding prefilter → LLM score → store → send the results as one list message (top 10, each with a **Tailor** button) → start the job graph for the day's top 5.
+2. **Job graph** (per job: the day's top 5 automatically, any other on a **Tailor** tap): tailor ⇄ verify (max 2 rounds) → render PDF → read the application form and draft answers → **approval card (pause)** → apply or hand to you → start the outreach graph.
+3. **Outreach graph** (per approved job): find people → rank → find and verify emails within budget → draft email and LinkedIn note → style check → **approval card per email (pause)** → send in the sending window → schedule the follow-up.
 
-| Source | How it's watched | Expected alert delay |
+### 6.3 Job state
+
+`found → scored → (dropped | shortlisted) → tailored → awaiting_approval → (skipped | applying) → (applied | needs_you | failed)`.
+
+Outreach state: `drafted → awaiting_approval → (skipped | queued) → sent → (replied | follow_up_due → follow_up_sent → closed)`.
+
+## 7. Components
+
+### 7.1 Search
+
+- **Prompt to filters:** Haiku 5.5 turns the prompt into a typed filter object: role keywords, skills, cities, countries, experience range, work mode, posted within N days, company type, exclusions. The bot echoes the filters back ("Searching: Node.js, Java · Pune, Bengaluru · 2–6 yrs · last 7 days") so you can correct them.
+- **freehire:** `GET https://freehire.me/api/v1/jobs/search` with facet filters (`cities`, `skills`, `experience_years_min/max`, `posted_within_days`, …). Notes from testing:
+  - city and country filters are one OR-group, so name only cities to stay in those cities;
+  - an unknown parameter is silently ignored and reported in `meta.ignored_params`, so the client must fail loudly when that key appears;
+  - `apply_url` is a freehire redirect; following it gives the employer's real page (tested: 302 to the original job page);
+  - skill and city values must be canonical: resolve them with `/jobs/facets` and `/geo/cities` before searching.
+- **Watched companies:** the existing Greenhouse, Lever, Ashby, SmartRecruiters and Workday connectors scan `config/local/companies.csv` with each saved search.
+- **De-duplication:** by canonical apply URL (after the redirect), then by company + normalised title + city. Job descriptions are stored once.
+- **Prefilter (free, local):** the existing rules (location, title excludes, experience gap) and bge-small embedding similarity against your resumes, to cut the list before any paid LLM call.
+
+### 7.2 Scoring
+
+Haiku 5.5 (low effort) scores each remaining job 0–100 with 2–3 reasons, the best base resume, and must-have skills you lack. A deterministic keyword coverage figure is computed from the job's skills against your fact bank. Jobs under 70 are dropped. Thresholds live in `profile.yaml`.
+
+### 7.3 Resume
+
+- **Template:** your original resume file (PDF or Word, which you add to `config/local/resumes/`) is rebuilt once as an HTML/CSS template with Jinja2. Playwright's Chromium renders it to PDF. The PDF must be text-based, with standard section names, and its text must extract in reading order (checked with pypdf). If the original is two-column and extracts badly, the template keeps the look but fixes the reading order.
+- **Contact details** (name, phone, email, LinkedIn, GitHub) live in `config/local/profile.yaml` and are inserted at render time. They never go into an LLM prompt or a trace.
+- **Fact bank:** your resumes are split once into small facts with ids (`config/local/facts.yaml`: text, skills, numbers, employer, dates). You review this file once. At ~60 facts it fits in one cached prompt, so no retrieval system is needed for it.
+- **New master resume:** a one-time "refresh" run rewrites your base resume (better bullets, ATS keywords) from the facts, in the same template, for your approval.
+- **Tailor ⇄ verify:** Sonnet 5.5 picks and rewrites bullets for the job, citing fact ids for every claim. Haiku 5.5 verifies each bullet against its cited facts; numbers must match exactly; unsupported claims are rejected and sent back once more (max 2 rounds), then removed.
+
+### 7.4 Approvals
+
+- One card per job and one per email; button taps carry an approval id, so a double tap does nothing twice.
+- An email card shows the person (name, title, profile link), the address and Hunter's confidence, the subject, the full text and the attachment.
+- The bot answers only the configured chat id and ignores every other chat.
+- What you approve is locked: the stored PDF, form answers and email text are hashed at approval, and the sender checks the hash before acting. Edits create a new card.
+- Nodes that read untrusted text (job descriptions, search results, emails) have no tools that send or submit; sending is plain code that runs only after an approval. Text in a job post cannot trigger an action.
+- Cards for jobs that close before you answer are expired.
+
+### 7.5 Applying
+
+- Playwright drives its own Chromium profile in `local_cache/browser/`. No stealth plugins.
+- Adapters for **Greenhouse, Lever and Ashby** only. Each adapter opens the form, lists its fields, fills them, uploads the PDF and submits.
+- **Answer bank:** `config/local/answers.yaml` holds your fixed answers (notice period, current and expected CTC, work authorisation, relocation, links, diversity questions as "prefer not to say" where offered). Sonnet 5.5 drafts answers to free-text questions from your facts; they appear on the approval card.
+- **Stop and hand over** (card: "apply yourself", with link and files) on: a CAPTCHA or bot check, a login or account wall, a required field with no answer, a validation error, an unknown ATS, or a page layout the adapter doesn't recognise. Never submit with a required field guessed.
+- Screenshots before submit and after submit are saved with the application.
+- `--dry-run` does everything except the final click.
+
+### 7.6 Finding referrers
+
+- **Search:** Brave Search API queries such as `site:linkedin.com/in "<company>" "engineering manager" <city>`. Name, title and company are read from the result title and snippet only. No LinkedIn login, and no visiting profile pages.
+- **Ranking:** shares a past employer or college with you > engineering manager or senior engineer in the matching team > same city > recruiter. Keep the top 2–3.
+- **Limits:** at most 3 people per company per 30 days; never the same person twice in 30 days.
+- **Email:** company domain from the apply URL or a Hunter lookup, then Hunter's email finder; verify when the finder's confidence is low. Send only to addresses Hunter marks valid. No email means a LinkedIn note only.
+- **Credit budget (free plan, 50 a month):** spread evenly over the month, so roughly 1–2 credits a day, always on the highest-scoring approved jobs, one person per job (the best-ranked); the other people on that job get LinkedIn cards. Used and remaining credits are read from Hunter's account endpoint and shown in `/caps`. The monthly credit budget is a setting, so a paid plan needs no code change.
+- **Later:** "we're hiring" LinkedIn posts found through the same public search, with the post's author as a contact.
+
+### 7.7 Writing messages
+
+- Sonnet 5.5 drafts, per person: a referral email (subject plus at most ~120 words, the job link, two concrete reasons from your facts, one clear ask, tailored resume attached) and a LinkedIn note (at most 300 characters) plus a longer message to send once they accept. Free LinkedIn accounts get only a few personalised invite notes a month, so the card offers both.
+- **Natural voice:** a short style guide we write (`prompts/style.md`), covering the same AI tells as the humanizer skill (no "I hope this finds you well", no not-X-but-Y, no triads, no dashes everywhere, no hype words). After drafting, Haiku 5.5 flags any tells and the draft is rewritten once.
+- **Sending:** Gmail API (OAuth, send and read scopes only) from your account. Sends happen only 09:30–19:00 IST on weekdays; approvals outside that window are queued. Each send has an idempotency key.
+- **Follow-up:** one, 5 days later, only if nobody replied, approved like any other email.
+
+### 7.8 Replies and tracking
+
+- Every 15 minutes the Gmail API is checked for replies on threads the agent started. Haiku 5.5 classifies each reply (referred, interested, not now, no, bounce), updates the tracker, cancels follow-ups and pings you on Telegram. A bounce marks the address invalid.
+- `/status` (pipeline counts), `/today` (what needs you), `/pause` and `/resume`, `/caps`.
+
+### 7.9 Caps, spend and safety
+
+| Limit | Default |
+|---|---|
+| Applications | 15 a day |
+| Emails (new + follow-ups) | 10 a day; new addresses limited by Hunter's 50 free credits a month |
+| LinkedIn note cards | 10 a day |
+| Same person | once per 30 days |
+| People per company | 3 per 30 days |
+| Claude spend | $20 a month hard cap; work stops and you're told |
+
+Caps are counted in Postgres and checked right before each action. Every Claude call logs tokens and cost from the API's usage fields.
+
+## 8. Models and cost
+
+| Task | Model | Notes |
 |---|---|---|
-| **Company career sites: your watchlist** (~150 companies you choose) | their hiring platform's JSON feed (Greenhouse, Lever, Ashby, SmartRecruiters, Workday, Eightfold, Oracle…) polled **every 2–5 min** | **≤ 5 min** |
-| **Company career sites: everyone else** (~1,000 companies) | same feeds, every 30–60 min; custom HTML sites every 2–6 h | ≤ 30–60 min |
-| **LinkedIn** | public job search, filtered to "past hour" and sorted newest, per city × keyword, every 10–15 min. Runs in the cloud if LinkedIn allows it, otherwise on the PC worker while your PC is on | ≤ 15 min, best effort |
-| **Naukri** | public search sorted by date, every 10–15 min, from the PC worker | ≤ 15 min, best effort |
-| **Backup** | LinkedIn/Naukri alert emails read from Gmail. LinkedIn only sends these daily or weekly, so this just catches anything missed | daily |
+| Prompt to filters, scoring, verifying, style check, reply classification | Claude Haiku 5.5 (`claude-haiku-5-5`) | $0.10 / $0.50 per million input / output tokens; effort `low` for scoring |
+| Tailoring, form answers, emails and notes | Claude Sonnet 5.5 (`claude-sonnet-5-5`) | $2 / $10 per million; effort `medium`; opts in to server-side refusal fallback |
 
-**Why company sites come first:** most product companies and GCCs post on their own hiring platform first, and LinkedIn/Naukri copies come later. Watching the source is often the earliest signal, it's public data, and it carries no account risk.
+- The fact bank and instructions sit in a cached prompt prefix, so repeated calls cost much less.
+- Thinking is on by default on both models; length is controlled in the prompt and with effort.
+- Estimated Claude cost: about $10–15 a month at normal use (5 applications and 5 emails a day); about $33 a month at the full daily caps. If that's too much, Haiku 5.5 can do the writing too (about $2 a month), compared on the eval set first.
+- Other services: freehire free; Brave within its free monthly usage; Hunter free plan; Gmail API free; LangSmith free developer tier; Postgres local.
 
-**The alert path** (seconds after detection):
-1. **Fast filter**, with no AI: city, title keywords, experience, blocklist, then local-embedding similarity to your 3 resumes.
-2. **Instant Telegram push:** `🆕 Backend Engineer · Acme · Pune · posted 3 min ago · fit ~78` with buttons **[Open] [Tailor] [Skip] [Watch company]**.
-3. **Score update:** the Haiku score arrives a few seconds later and edits the same message with its reasons.
-4. **Noise control:**
-   - Only jobs above a fit cutoff ping you instantly; the rest go into a digest.
-   - Quiet hours 23:00–07:00 IST collect alerts into a morning digest.
-   - **[Skip]** and **[Watch company]** taps tune the filter over time.
+## 9. Data
 
-**Polling cost check:** watchlist every 3 min + the rest every 30 min comes to about 30–60k Lambda runs and about 60–100k GB-seconds a month. That's well inside the free 1M requests and 400k GB-seconds.
+Postgres tables (SQLAlchemy 2.0 models with Alembic migrations):
 
----
+- `search` (prompt, filters, saved, schedule)
+- `company` (name, domain, ATS, board, watched)
+- `job` (source, external ids, apply URL, ATS, title, company, city, description, posted_at, embedding, status)
+- `score` (job, score, reasons, base resume, keyword coverage, model, cost)
+- `resume_version` (job or master, facts used, file path, hash)
+- `application` (job, ATS, answers, status, screenshots, submitted_at, error)
+- `person` (name, title, company, profile URL, email, email status, source, last contacted)
+- `message` (person, job, channel, kind, text, hash, status, Gmail thread id, sent_at, follow-up due)
+- `approval` (kind, subject id, hash, Telegram message id, decision, decided_at)
+- `llm_call` (task, model, input/output/cached tokens, cost, at)
+- LangGraph checkpoint tables (created by the checkpointer)
 
-## 4. Agents (LangGraph multi-agent)
+Files: PDFs and screenshots under `local_cache/` (git-ignored), referenced by path.
 
-| Agent | Job | Kind | Model |
+Retention: people who never replied are deleted after 90 days.
+
+## 10. Config and secrets
+
+- `config/local/profile.yaml` (git-ignored): contact details, target cities, thresholds, caps, saved searches.
+- `config/local/facts.yaml`, `config/local/answers.yaml`, `config/local/resumes/` (your original file and the two text versions), `config/local/companies.csv`.
+- `.env` (git-ignored): `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `BRAVE_API_KEY`, `HUNTER_API_KEY`, `LANGSMITH_API_KEY`, `DATABASE_URL`. Claude credentials come from `ant auth login` or `ANTHROPIC_API_KEY`.
+- `local_cache/` (git-ignored): Gmail OAuth token, browser profile, PDFs, screenshots.
+- `config/examples/` (committed) keeps a fake example of every local file.
+- LangSmith traces never contain contact details (they're never in prompts); tracing can be switched off with one setting.
+
+## 11. What happens to the current code
+
+**Kept and reused:** `domain` (models, location, text parsing, profile, extended for v4), `core/settings`, the connectors and ATS detection, the prefilter (`alerts/fastfilter`, moves to the search package), `ml/embeddings`, the Telegram client and message formatting, tests and CI.
+
+**Removed** (git history keeps them; the deploy target will be decided again at the end): Lambda handlers, DynamoDB stores, `integrations/aws`, the SQS dispatcher, `localrun` (replaced by `jobagents run`), Terraform under `infra/`, the AWS guides and runbooks, and the `moto`/`boto3` dependencies.
+
+**PR #8** (`feat/local-run`): two pieces are carried into the first v4 branch, the Workday fix (skip postings without a link or title) and `TelegramClient.get_updates` for long polling; the PR itself is closed unmerged, since `jobagents run` replaces its runner (approved 2026-12-08).
+
+**Docs:** this file becomes `design.md`; v3 is removed. ADRs 0001–0003 are marked superseded; 0004 (Telegram) stays. New ADRs: open job search through freehire; approve-each with user-sent LinkedIn; local-first single process with Postgres; LangGraph with the Anthropic SDK.
+
+**Layers** (import-linter, top to bottom):
+
+1. `jobagents.app` (CLI, process wiring)
+2. `jobagents.bot` | `jobagents.scheduler`
+3. `jobagents.graphs` (LangGraph graphs)
+4. `jobagents.search` | `jobagents.resume` | `jobagents.apply` | `jobagents.people` | `jobagents.outreach`
+5. `jobagents.storage` | `jobagents.llm` | `jobagents.ml`
+6. `jobagents.integrations` (freehire, ATS connectors, Brave, Hunter, Gmail, Telegram, browser)
+7. `jobagents.domain` | `jobagents.core`
+
+## 12. Open questions
+
+None. Hunter: stay on the free plan (decided 2026-12-08, see §3 and §7.6).
+
+## 13. Testing and evals
+
+- TDD as today. Unit tests use fakes for Claude, Gmail, Hunter, Brave and Telegram; HTTP clients are tested with respx.
+- Storage and graph tests run against real Postgres (Docker locally, a service container in GitHub Actions).
+- Playwright adapters are tested against saved copies of real Greenhouse, Lever and Ashby forms served locally. Tests never submit to a real form.
+- **Evals** (LangSmith datasets, run before any prompt or model change):
+  - scorer agrees with your good/maybe/bad labels on ~30 real jobs at least 80% of the time;
+  - zero invented facts across 20 tailored resumes;
+  - style check: drafts free of the listed AI tells, plus your read of 10 samples;
+  - applier dry-runs succeed on 10 live postings per ATS.
+- `--dry-run` everywhere: the full pipeline runs, nothing is submitted or sent.
+
+## 14. Milestones
+
+Each milestone is one to three PRs and leaves something you can use. Rough part-time targets:
+
+| # | Milestone | You can use it when… | Target |
 |---|---|---|---|
-| **Scout** | discovers companies, detects their hiring platform, polls sources, removes duplicates | plain async code; AI only for custom pages | Haiku 5.5 (fallback only) |
-| **Matcher** | scores fit 0–100 with reasons, picks which of the 3 resumes to use | structured-output node | Haiku 5.5 |
-| **Tailor ⇄ Verifier** | rewrites the resume from facts found by RAG; the Verifier rejects any claim not backed by your facts, and the loop stops after 2 rounds | reflection loop | Sonnet 5.5 (tailor), Haiku 5.5 (verify) |
-| **Referral & Outreach** | finds 2–4 people (alumni > same team > same office > recruiter) through web search, finds or verifies a work email, drafts a note, follow-up and email | ReAct tool-calling agent, MCP tools | Haiku 5.5 (Sonnet if evals say so) |
-| **Planner (supervisor)** | spends the daily caps on the best jobs and batches drafts for approval | supervisor graph | Haiku 5.5 |
-| **Reply Monitor** | classifies recruiter replies, updates the tracker, pushes an alert | classifier node | Haiku 5.5 |
-| **Applier** *(optional phase)* | fills Naukri / Easy Apply / Greenhouse forms on the PC worker and stops before Submit | browser automation | Haiku 5.5 |
+| M0 | Clean slate: remove AWS code, Postgres in Docker, migrations, settings, `jobagents` CLI, bot skeleton | `/status` answers on Telegram | Dec 9–11 |
+| M1 | Find and score: prompt to filters, freehire, watched companies, de-dup, prefilter, scoring, saved searches, cost log and cap | `/find …` returns scored jobs on your phone | Dec 12–19 |
+| M2 | Resume: template from your file, fact bank, master refresh, tailor ⇄ verify, PDF, approval cards with pause and resume | each good job arrives with a tailored PDF | Dec 20–30 |
+| M3 | Apply: Greenhouse, Lever and Ashby adapters, answer bank, hand-over, screenshots, caps | tapping Approve submits the application | Dec 31–Jan 9 |
+| M4 | People and outreach: people search, ranking, Hunter, drafts, style check, Gmail send, LinkedIn cards | referral emails go out after your tap | Jan 10–19 |
+| M5 | Track and follow up: reply checks, classification, follow-ups, `/today` | replies show up on Telegram | Jan 20–25 |
+| M6 | Show it: MCP server, eval results table, README with diagram, demo video; dashboard if time allows | the repo tells the story with real numbers | Jan 26–31 |
+| M7 | Deploy: pick a host (Playwright and a long-running bot suit a small VM or container better than Lambda), Neon, secrets | it runs without your laptop | February |
 
-**LangGraph and LangChain techniques used:**
-- supervisor routing
-- subgraphs
-- ReAct tool agents
-- a reflection loop
-- `Send` fan-out (drafting for several contacts in parallel)
-- `interrupt()` pauses for human approval
-- a Postgres checkpointer (durable, resumable runs)
-- LangGraph Store (long-term memory)
-- `with_structured_output`
-- `with_fallbacks`
-- streaming
-- **Agent Skills** (`SKILL.md` files loaded on demand)
+**What you'll need to provide, and when**
 
-**MCP:**
-- *Server:* a **job-agents MCP server** (streamable HTTP on Lambda, plus a local stdio mode) exposes `search_jobs`, `get_job`, `pipeline_status`, `list_drafts`, `approve_draft`. You can ask Claude Desktop or Claude Code "what's new in Pune today?".
-- *Client:* agents use MCP tools through `langchain-mcp-adapters`, for web search and the tracker.
-
----
-
-## 5. RAG and memory
-
-| Use | What's indexed | Retrieval |
-|---|---|---|
-| **Grounded tailoring** | fact bank: one chunk per real fact (role, project, metric, skill), each with an id | hybrid search (pgvector + Postgres full-text) → reranker → top facts. The Verifier checks the cited ids |
-| **Company research** | public about / engineering-blog pages for jobs you tap **Tailor** on | hybrid search, filtered by company |
-| **Style memory** | your approved/edited drafts, and which ones got replies | similarity search, used as few-shot examples |
-| **Form-answer memory** | application questions you answered before | similarity search |
-
-- **Models:** embeddings with `bge-small-en-v1.5` and reranking with a MiniLM cross-encoder, both through `fastembed` (CPU, runs inside Lambda, free).
-- **RAG evals:** retrieval hit-rate@5, plus faithfulness (every claim is supported) using LangSmith evaluators.
-- **Not RAG:** job descriptions and your resume; both are short enough to go into the prompt whole.
-
----
-
-## 6. Models and AI cost
-
-**Model choices:**
-- Claude through the Anthropic API.
-- **Haiku 5.5** ($0.10 / $0.50 per million tokens in / out) for nearly everything.
-- **Sonnet 5.5** ($2 / $10) only for resume tailoring, which is where quality decides interviews.
-- Opus 5.5 is available with a config change, but isn't needed.
-
-**The model router** (LangChain `init_chat_model`):
-- per-task model choice
-- a timeout and fallback model
-- structured outputs
-- prompt caching of the stable instructions
-- cost logging
-- a **monthly hard cap**
-
-**Open models:** the same router can point at **Ollama** on your PC. The planned bake-off tests Haiku against a local open model for scoring and keeps whichever passes the eval more cheaply. That makes a good interview story, and it costs ₹0.
-
-| Task | Model | ~Volume/day | ~$/month |
-|---|---|---|---|
-| Score new jobs | Haiku 5.5 | 300 | 2–3 |
-| Read custom career pages | Haiku 5.5 | 100 pages | ~0.5 |
-| Tailor resume | Sonnet 5.5 | 10–15 | 9–14 |
-| Verify, plan, classify replies | Haiku 5.5 | ~50 | < 1 |
-| Referral notes + emails | Haiku 5.5 | 15 jobs × 4 drafts | ~0.5–1 (Sonnet: ~10) |
-| **AI total** | | | **balanced ≈ $12–18 · all-Haiku ≈ $3–5** |
-
-These are estimates; the dashboard shows the real cost per job, and the cap stops calls if it's reached.
-
----
-
-## 7. Approvals and safety
-
-| Action | Mode |
+| Milestone | You provide |
 |---|---|
-| Watch, score, alert, tailor, research, draft | automatic, 24/7 |
-| Send a referral note, LinkedIn message or email | **one-tap approval** in Telegram (single or batch) |
-| Submit an application *(optional phase)* | one-tap approval; optional auto-submit for fit ≥ 85 with a daily cap |
+| M1 | An Anthropic API key with a spend limit (or `ant auth login`); ~30 jobs labelled good / maybe / bad for the scorer eval |
+| M2 | Your original resume file (PDF or Word) in `config/local/resumes/`; a one-time check of `facts.yaml`; a LangSmith key |
+| M3 | `answers.yaml` filled in (notice period, CTC, links, and so on) |
+| M4 | A Brave Search API key; a Hunter account and API key; a Google Cloud project with a Gmail OAuth client |
 
-- **Approved text is locked** with a hash and sent exactly as approved. This also blocks prompt injection from job posts and web pages, because agents that read untrusted pages have no send tools.
-- **Caps** (live in DynamoDB, configurable; actions only 09:00–20:00 IST with random gaps):
+## 15. Risks
 
-| Action | Cap |
+| Risk | Mitigation |
 |---|---|
-| LinkedIn invites | 15/day, 80/week |
-| LinkedIn messages | 25/day |
-| New emails | 20/day |
-| Same person | at most once per 30 days |
+| freehire changes or limits its free API | Watched-company connectors still work; the client is behind an interface so another source can be added |
+| ATS forms change and adapters break | Hand over to you instead of failing silently; fixture tests updated from fresh copies |
+| Hunter free credits run out | Budget spread over the month, best jobs first, LinkedIn notes as fallback; upgrade is a setting |
+| Search results give wrong people (left the company, wrong team) | Ranking prefers recent-looking titles; you see every person before anything is sent |
+| Cold emails land in spam or bounce | Low daily volume, only valid addresses, plain text plus one attachment, bounces tracked |
+| Gmail OAuth refresh tokens expire after 7 days while the Google Cloud app is in "Testing" status | Publish the app for personal use (shows an "unverified app" screen once), or re-authorise; the builder confirms the current rule |
+| Claude cost creep | Prefilter before LLM calls, prompt caching, monthly hard cap, cost per application tracked |
+| Prompt injection in job posts or emails | Readers have no send tools; approval hash lock |
 
-- **Logins:** the PC worker uses its own Chrome profile that you sign in to once. It never stores passwords or reads login codes; when a session expires, Telegram asks you to sign in again. It doesn't use stealth plugins and doesn't try to get past CAPTCHAs.
-- **Platform terms:** automating LinkedIn or Naukri breaks their terms, and the risk is account restriction. Caps, human pace and approvals reduce the risk but don't remove it. The optional Applier phase carries the most risk.
-- **Privacy:**
-  - Personal data (resumes, fact bank, salary answers) is kept out of the public repo, in a private config + SSM Parameter Store.
-  - Resume text is masked in LangSmith traces.
-  - Contacts with no reply are deleted after 90 days.
+## 16. Left to the builder
 
----
+- Exact Postgres schema details, indexes and Alembic setup.
+- How an adapter reads form questions before filling (public ATS APIs, the page itself, or both).
+- How the company email domain is found when the apply URL is on an ATS domain.
+- Exact Brave query templates and the result parser.
+- Telegram card layout details within the agreed content.
+- Whether watched companies scan more often than saved searches.
+- Retry and back-off rules for each external service.
 
-## 8. Data
+## 17. Decisions log
 
-| Store | Holds | Why there |
-|---|---|---|
-| **Supabase Postgres + pgvector** (free: 500 MB, always on) | companies, matched jobs, documents, contacts, actions (audit log), replies, RAG chunks, LangGraph checkpoints + store | relational data + vectors + full-text search in one free database |
-| **DynamoDB** (always free: 25 GB + 25 read/write units; use *provisioned* mode with small capacity, not on-demand) | per-company job snapshots (hash + job ids), caps counters, idempotency keys (auto-expire after 45 days), rate limits | high-frequency key lookups; keeps Postgres quiet |
-| **S3** | tailored DOCX/PDF, nightly `pg_dump` backups | pennies; the PC worker gets files through short-lived signed URLs |
-
-**Keeping inside 500 MB:**
-- Unmatched jobs store only title, company, city and URL.
-- Full job descriptions are kept only for jobs that pass the filter.
-- Archived jobs are deleted after 30 days.
-- Expected size is ~100–200 MB.
-
----
-
-## 9. Deployment and DevOps
-
-| Area | Choice |
+| Decision | By |
 |---|---|
-| Infrastructure as code | **Terraform** (AWS provider): Lambdas, SQS + dead-letter queues, EventBridge schedules, DynamoDB, S3, CloudFront, Cognito, IAM, alarms, budgets. State in S3 with native locking |
-| CI | **GitHub Actions:** `ruff`, `mypy`, `pytest`, connector contract tests (recorded responses), **LangSmith eval gate** on prompt/model changes, `terraform plan` |
-| CD | on merge: build ARM container images → **ECR** → `terraform apply` → update the Lambda `staging` alias → smoke test → promote `prod` alias (manual approval). AWS login through **GitHub OIDC**, so there are no stored keys |
-| Environments | **local** (Docker Compose: Postgres+pgvector, LocalStack optional, Ollama) · **staging** (Lambda alias + a second free Supabase project, **dry-run**: nothing is ever sent; Supabase pauses it after 7 idle days, and one click wakes it) · **prod** |
-| Secrets | SSM Parameter Store (standard tier, free) |
-| Observability | **LangSmith** (agent traces + evals; all writer runs traced, bulk runs sampled to stay ≤ 5k traces/month) · **CloudWatch** Logs (7-day retention) + ≤ 10 metrics (free) · **X-Ray / OpenTelemetry** (ADOT Lambda layer) for request tracing · alarms → SNS → Telegram |
-| Reliability | dead-letter queues with a redrive button · idempotency keys on every outbound action · SQS trigger maximum concurrency as a simple rate limiter · retries with backoff · a weekly Gmail push-renewal schedule (Gmail push expires after 7 days) |
-| Cost guard | AWS Budgets alerts at $5 and $10 · Cost Anomaly Detection · the AI spending cap in code |
-
-**Interfaces:**
-- **Telegram bot:** alerts, approvals, `/pause` kill switch.
-- **Next.js dashboard:** static export on S3 + CloudFront, Cognito login. 3 screens: live job feed · draft review · stats (alert delay, funnel, cost/job).
-- **MCP server.**
-- **Demo mode:** the same dashboard on fake data at a public URL, for recruiters.
-
----
-
-## 10. Monthly cost
-
-| Item | Monthly |
-|---|---|
-| Lambda, SQS, EventBridge, DynamoDB, CloudFront, Cognito, X-Ray | $0 (permanent free allowances) |
-| S3, ECR, CloudWatch extras | ~$0.5–2 |
-| Supabase (2 free projects: prod + staging) | $0 |
-| LangSmith Developer (5k traces) | $0 |
-| GitHub + Actions (public repo), Telegram, Gmail API, Google Pub/Sub | $0 |
-| Claude API | balanced $12–18 · cheapest $3–5 |
-| Domain (optional) | ~$1 |
-| **Total** | **balanced ≈ $14–21 (~₹1,200–1,800) · cheapest ≈ $4–8 (~₹350–700)** |
-
-**First months:** new AWS accounts get $100 + up to $100 more in credits; check the AWS page for how long they last. Upgrade to the paid plan before month 6 so the account isn't closed; the permanent free allowances carry on.
-
-**AWS charges to never turn on:**
-- NAT Gateway
-- load balancers
-- EKS
-- RDS
-- unused public IPs
-- Secrets Manager
-- GPU instances
-
----
-
-## 11. Roadmap (core ≈ 7–8 weeks part-time)
-
-| Phase | Build | Done when |
-|---|---|---|
-| **1. Alerts live** (2 wks) | repo + Terraform + CI/CD, Scanner (5 feed platforms first), watchlist tiers, DynamoDB de-dup, fast filter, Telegram alerts, fact bank from your resumes | a real job posted at a watchlist company reaches your phone in ≤ 5 min, deployed via GitHub Actions |
-| **2. Match + tailor** (2 wks) | Matcher, RAG (fact bank index, hybrid + rerank), Tailor ⇄ Verifier graph, DOCX/PDF, LangSmith datasets + eval gate | tap **Tailor** → verified PDF in < 2 min; matcher ≥ 80%, honesty eval at 0 invented facts |
-| **3. People + approvals** (1.5 wks) | Referral & Outreach agent, email find/verify, Gmail send, approvals with interrupt/resume, Planner, LinkedIn/Naukri polling, MCP server | first referral asks + emails sent after approval; no duplicates |
-| **4. Close the loop** (1.5 wks) | Gmail push → Reply Monitor, dashboard (3 screens + demo mode), X-Ray/OTel, alarms, cost tuning, Ollama bake-off | dashboard shows alert delay, funnel, cost/job; demo URL works |
-| **5. Show it** (3 days) | README + architecture diagram, 2-min video, eval results table, blog/LinkedIn post | resume bullets backed by real numbers |
-| *6. Optional: PC Applier* (2 wks) | Playwright invites, messages, Naukri/Easy Apply/Greenhouse fill, stop-before-submit | 10 approved applications, none over caps |
-
----
-
-## 12. Why these technologies (2026 job-market check)
-
-| What job posts ask for | Evidence (2026) | Where this project shows it |
-|---|---|---|
-| Python + LLMs | in all 12 of 12 sampled Indian AI JDs; ~55–63% of global AI-engineer postings | whole codebase, Claude API, structured outputs |
-| **Agentic AI / agents** | the most-named AI skill in Indian GCC job ads in 2026; ~47–50% of AI-engineer postings | LangGraph multi-agent: supervisor, ReAct, reflection, human approval, durable runs |
-| **RAG + vector DBs** | 11 of 12 Indian JDs; RAG mentions up 64% in GCC ads during 2026 | hybrid pgvector + full-text + reranker, grounded generation |
-| **Evals** | 56% of 390 postings, ahead of PyTorch at 33% | LangSmith datasets, LLM-as-judge, CI eval gate, published results |
-| **MCP** | share of GCC job ads doubled within 2026 | MCP server + MCP tools inside agents |
-| LangChain / LangGraph | LangChain appears more often than LangGraph in India listings | both used, each where it fits |
-| Cloud | ~55% of postings | AWS serverless + Terraform |
-| Observability, CI/CD | ~40% and ~33% | LangSmith, X-Ray/OTel, CloudWatch; GitHub Actions + OIDC |
-| Guardrails / safety | listed among core agentic skills | human approval, locked approved text, prompt-injection isolation, caps |
-
-**Optional stretch, still near-free:**
-- Fine-tune a small open model as a job-fit classifier on Kaggle/Colab free GPUs, and compare it with Haiku in the bake-off. That adds "fine-tuning (LoRA)".
-- Route Claude through **Amazon Bedrock** with the same router, for the "Bedrock" keyword.
-
----
-
-## 13. Resume bullet (fill X–W with your measured numbers)
-
-> **Job Agents — multi-agent job-search assistant (Python, LangGraph, LangChain, RAG, MCP, AWS).** Built 6 cooperating agents with LangGraph (supervisor, ReAct tools, reflection loop, human-in-the-loop interrupts, durable checkpoints) on AWS serverless (Lambda, SQS, EventBridge, DynamoDB, S3) with Terraform and GitHub Actions CI/CD. Tracks **X** company career sites and alerts within **Y min** of posting. Hybrid RAG (pgvector + full-text + reranker) grounds resume tailoring, with 0 fabricated claims on a **Z**-job LangSmith eval suite gating every deploy. Exposed an MCP server for Claude Desktop. Runs 24/7 for **< ₹W/month** through model routing, prompt caching and scale-to-zero design.
-
----
-
-## 14. Decisions
-
-**Calls I made:**
-- AWS serverless in Mumbai.
-- Supabase for Postgres.
-- Haiku 5.5 + Sonnet 5.5.
-- Telegram for alerts and approvals.
-- Next.js static dashboard.
-- Terraform.
-- Auto-apply moved to an optional last phase.
-
-**Needs from you:**
-1. **Your 3 resumes**, and which role each targets.
-2. **About 150 watchlist companies** (or say "you pick" and I'll propose a list from your resumes).
-3. **Form answers:** notice period, current/expected CTC, years of experience, college.
-4. **Cheapest or balanced** model mode.
-
-**Left to the builder:**
-- Connector order after the first five.
-- Search API for people-finding (free tier first).
-- Email-verification provider.
-- Dashboard look.
-- Prompt and skill wording, tuned by evals.
+| Prompt-driven search across all sources instead of a fixed company list | you |
+| Approve each application and email on Telegram; LinkedIn notes sent by you | you |
+| Python + LangGraph on this repo | you |
+| The 8-step flow, 70 fit threshold, 7-day freshness, twice-daily saved searches, 15 apps / 10 emails a day, one follow-up after 5 days | you (my proposals, accepted) |
+| Hunter stays on the free plan (about 30–40 emails a month) | you |
+| Haiku 5.5 for scoring and checks, Sonnet 5.5 for writing | earlier design, kept |
+| Anthropic SDK inside LangGraph nodes, no LangChain chat wrappers | my call |
+| No retrieval system for the fact bank; pgvector for job embeddings only | my call |
+| Postgres + pgvector in Docker, SQLAlchemy 2.0 + Alembic | my call |
+| HTML/CSS template rendered by Playwright for the resume PDF | my call |
+| Gmail API (narrow OAuth scopes) instead of an app password | my call |
+| Remove AWS-only code now; close PR #8 after carrying its Workday fix | my call, approved by you |
+| Claude monthly hard cap $20 | my call |
+| Auto-tailor only the 5 best new jobs a day; the rest on a tap | my call (keeps Claude cost near the estimate) |
+| Contact details never in prompts or traces | my call |

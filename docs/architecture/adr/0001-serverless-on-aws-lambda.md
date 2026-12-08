@@ -1,6 +1,6 @@
 # 0001. Run on AWS Lambda, not Kubernetes
 
-- **Status:** Accepted
+- **Status:** Superseded by [0007](0007-local-first-single-process-with-postgres.md)
 - **Date:** 2026-12-07
 
 ## Context

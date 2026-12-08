@@ -2,8 +2,7 @@
 
 | Folder | What's there |
 |---|---|
-| [architecture/](architecture/) | [design.md](architecture/design.md) (the approved design, v3) · [project-structure.md](architecture/project-structure.md) (folders and layer rules) · [adr/](architecture/adr/) (decision records) |
-| [guides/](guides/) | [local-setup.md](guides/local-setup.md) · [github-repo.md](guides/github-repo.md) · [telegram-bot.md](guides/telegram-bot.md) · [aws-account.md](guides/aws-account.md) |
-| [plans/](plans/) | one implementation plan per phase: [phase-1-instant-alerts.md](plans/phase-1-instant-alerts.md) |
-| runbooks/ | go-live and operations runbooks (the first arrives with Phase 1 Task 18) |
-| [ROADMAP.md](ROADMAP.md) | all phases, pull requests, dates and the definition of done |
+| [architecture/](architecture/) | [design.md](architecture/design.md) (the approved design, v4) · [project-structure.md](architecture/project-structure.md) (folders and layer rules) · [adr/](architecture/adr/) (decision records) |
+| [guides/](guides/) | [local-setup.md](guides/local-setup.md) · [telegram-bot.md](guides/telegram-bot.md) · [github-repo.md](guides/github-repo.md) |
+| [plans/](plans/) | implementation plans: [v4-m0-m1-find-and-score.md](plans/v4-m0-m1-find-and-score.md) (M0 and M1) |
+| [ROADMAP.md](ROADMAP.md) | milestones M0–M7, dates, and what you provide when |
