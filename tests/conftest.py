@@ -1,17 +1,54 @@
-"""Shared pytest fixtures. Task-specific fixtures are added as the Phase 1 plan goes."""
+"""Shared pytest fixtures."""
 
+import asyncio
 import json
-from collections.abc import Callable
+import os
+import sys
+from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
+from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from jobagents.domain.models import Company, Job
 from jobagents.domain.profile import Profile
+from jobagents.storage.db import make_engine, make_sessions, upgrade_database
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
+
+TEST_DATABASE_URL = os.environ.get(
+    "TEST_DATABASE_URL",
+    "postgresql+psycopg://jobagents:jobagents@localhost:5433/jobagents_test",
+)
+TABLES = "searches, jobs, scores, llm_calls"
+
+if sys.platform == "win32":
+    # psycopg's async mode can't run on the default Proactor loop.
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+
+
+@pytest.fixture(scope="session")
+def db_url() -> str:
+    """The test database, migrated to the latest revision once per run."""
+    try:
+        upgrade_database(TEST_DATABASE_URL)
+    except OperationalError:
+        pytest.fail("Postgres isn't running: docker compose up -d db", pytrace=False)
+    return TEST_DATABASE_URL
+
+
+@pytest.fixture
+async def sessions(db_url: str) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
+    """Sessions on empty tables: every test starts from a clean database."""
+    engine = make_engine(db_url)
+    async with engine.begin() as conn:
+        await conn.execute(text(f"TRUNCATE {TABLES} RESTART IDENTITY CASCADE"))
+    yield make_sessions(engine)
+    await engine.dispose()
 
 
 @pytest.fixture

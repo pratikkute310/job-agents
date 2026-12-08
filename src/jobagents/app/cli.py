@@ -8,6 +8,8 @@ from pathlib import Path
 from typing import Any
 
 from jobagents.core.envfile import apply_env_file
+from jobagents.core.settings import Settings
+from jobagents.storage.db import upgrade_database
 
 
 def run_async[T](coro: Coroutine[Any, Any, T]) -> T:
@@ -37,6 +39,10 @@ def main(argv: list[str] | None = None) -> int:
         parser.print_help()
         return 2
     apply_env_file(args.env_file)
+    if args.command == "db-upgrade":
+        upgrade_database(Settings().database_url)
+        print("Database is up to date")
+        return 0
     print(f"{args.command}: not implemented yet")
     return 1
 

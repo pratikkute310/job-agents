@@ -1,0 +1,23 @@
+# Local Postgres 17 with pgvector for the agent (port 5433, so an existing Postgres on 5432 is untouched).
+# Start: docker compose up -d db    Stop: docker compose stop db
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: jobagents
+      POSTGRES_PASSWORD: jobagents
+      POSTGRES_DB: jobagents
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Runs once, on the first start: creates the jobagents_test database used by pytest
+      - ./docker/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jobagents"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
