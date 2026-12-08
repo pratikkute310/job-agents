@@ -1,14 +1,17 @@
 """Shared pytest fixtures. Task-specific fixtures are added as the Phase 1 plan goes."""
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import boto3
 import pytest
+from moto import mock_aws
 
 from jobagents.domain.models import Company, Job
+from jobagents.integrations.aws import dynamo_table
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
@@ -82,3 +85,22 @@ def company_factory() -> Callable[..., Company]:
         )
 
     return _make
+
+
+@pytest.fixture
+def state_table() -> Iterator[Any]:
+    """An empty moto DynamoDB table shaped like the real state table (pk/sk string keys)."""
+    with mock_aws():
+        boto3.client("dynamodb").create_table(
+            TableName="state",
+            KeySchema=[
+                {"AttributeName": "pk", "KeyType": "HASH"},
+                {"AttributeName": "sk", "KeyType": "RANGE"},
+            ],
+            AttributeDefinitions=[
+                {"AttributeName": "pk", "AttributeType": "S"},
+                {"AttributeName": "sk", "AttributeType": "S"},
+            ],
+            ProvisionedThroughput={"ReadCapacityUnits": 5, "WriteCapacityUnits": 5},
+        )
+        yield dynamo_table("state")
