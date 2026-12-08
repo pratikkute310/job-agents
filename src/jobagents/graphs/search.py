@@ -10,7 +10,8 @@ parse -> fetch -> store -> prefilter -> resolve -> score
 - resolve: freehire links are followed to the real apply page, whose platform is
   recorded; a job whose link another job already has is a duplicate and leaves the run.
 - score: the closest jobs to your resumes are rated, a few at a time, until the cap or
-  the monthly budget is reached.
+  the monthly budget is reached. Jobs the scorer never got to (past the cap, or after
+  the budget or the API stopped it) are forgotten, so a later search finds them again.
 """
 
 import asyncio
@@ -199,6 +200,7 @@ def build_search_graph(deps: SearchDeps) -> Graph:
         limit = asyncio.Semaphore(SCORE_CONCURRENCY)
         stop = asyncio.Event()
         scored: list[ScoredJob] = []
+        finished: set[int] = set()  # scored, or skipped for good (refused, unusable answer)
         problems: list[str] = []
         budget_hit = False
 
@@ -215,6 +217,7 @@ def build_search_graph(deps: SearchDeps) -> Graph:
                     return
                 except LlmError as error:  # refused, or an unusable answer: skip this one
                     logger.warning("job %s wasn't scored: %s", job.id, _describe(error))
+                    finished.add(job.id)
                     return
                 except Exception as error:  # an API failure the SDK's retries didn't fix
                     logger.exception("scoring stopped at job %s", job.id)
@@ -227,11 +230,13 @@ def build_search_graph(deps: SearchDeps) -> Graph:
                 )
                 await deps.jobs.save_score(job.id, result, deps.scorer.model)
                 await deps.jobs.mark(job.id, status)
+                finished.add(job.id)
                 scored.append(
                     ScoredJob(job=job.model_copy(update={"status": status}), score=result)
                 )
 
         await asyncio.gather(*(score_one(job) for job in to_score))
+        await deps.jobs.forget([job.id for job, _ in ranked if job.id not in finished])
         return {"scored": scored, "budget_hit": budget_hit, "errors": state["errors"] + problems}
 
     graph = StateGraph(SearchState)

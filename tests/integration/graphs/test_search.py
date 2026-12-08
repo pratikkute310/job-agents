@@ -272,3 +272,47 @@ async def test_jobs_without_a_link_are_not_duplicates_of_each_other(
     fake_llm.responses = {"prompt_filters": [pune_filters()], "score": [score(80), score(75)]}
     out = await run_search(make_deps(), prompt="p")
     assert out.scored == 2 and len(out.shortlisted) == 2
+
+
+async def test_jobs_past_the_cap_are_found_again_next_time(
+    make_deps, fake_llm, respx_mock, profile
+):
+    profile.max_scored_per_search = 1
+    freehire_returns(respx_mock, [fh_job(s, f"Backend Engineer {s}", "Pune") for s in ("a", "b")])
+    fake_llm.responses = {
+        "prompt_filters": [pune_filters(), pune_filters()],
+        "score": [score(80), score(75)],
+    }
+    deps = make_deps()
+    first = await run_search(deps, prompt="p")
+    second = await run_search(deps, prompt="p")
+    assert (first.scored, first.unscored) == (1, 1)
+    assert (second.new, second.scored, second.unscored) == (1, 1, 0)
+    assert await deps.jobs.count_by_status() == {"shortlisted": 2}
+
+
+async def test_jobs_left_by_a_budget_stop_are_tried_again(
+    make_deps, fake_llm, respx_mock, monkeypatch
+):
+    monkeypatch.setattr(search_graph, "SCORE_CONCURRENCY", 1)
+    freehire_returns(respx_mock, [fh_job(s, f"Backend Engineer {s}", "Pune") for s in ("a", "b")])
+    fake_llm.responses = {
+        "prompt_filters": [pune_filters(), pune_filters()],
+        "score": [score(90), BudgetExceeded("cap"), score(88)],
+    }
+    deps = make_deps()
+    await run_search(deps, prompt="p")
+    out = await run_search(deps, prompt="p")
+    assert (out.new, out.scored) == (1, 1)
+
+
+async def test_a_refused_job_is_not_offered_again(make_deps, fake_llm, respx_mock):
+    freehire_returns(respx_mock, [fh_job("a", "Backend Engineer", "Pune")])
+    fake_llm.responses = {
+        "prompt_filters": [pune_filters(), pune_filters()],
+        "score": [LlmRefused("declined")],
+    }
+    deps = make_deps()
+    await run_search(deps, prompt="p")
+    out = await run_search(deps, prompt="p")
+    assert out.new == 0

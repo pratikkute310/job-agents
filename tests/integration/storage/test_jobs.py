@@ -68,3 +68,17 @@ async def test_mark_embedding_and_score(sessions, make_job):
     assert row is not None and (row.status, row.status_reason) == ("scored", "fit 84")
     assert row.embedding is not None and len(row.embedding) == EMBEDDING_DIMENSIONS
     assert saved is not None and saved.score == 90 and saved.reasons == ["Node + AWS"]
+
+
+async def test_forgotten_jobs_are_new_again(sessions, make_job):
+    store = JobStore(sessions)
+    now = datetime(2026, 12, 8, tzinfo=UTC)
+    first, second = await store.add_new(
+        [make_job(external_id="1", title="SRE"), make_job(external_id="2", title="SDE")], now
+    )
+    await store.set_link(first.id, "https://example.com/jobs/1", None, None)
+    await store.forget([first.id])
+    again = await store.add_new([make_job(external_id="1", title="SRE")], now)
+    assert [job.external_id for job in again] == ["1"]
+    assert await store.set_link(again[0].id, "https://example.com/jobs/1", None, None)
+    assert await store.count_by_status() == {"found": 2}

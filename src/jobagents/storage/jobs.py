@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -77,6 +77,14 @@ class JobStore:
         )
         async with self._sessions() as session:
             await session.execute(query)
+            await session.commit()
+
+    async def forget(self, job_ids: list[int]) -> None:
+        """Delete jobs, so the next search that finds them treats them as new."""
+        if not job_ids:
+            return
+        async with self._sessions() as session:
+            await session.execute(delete(JobRow).where(JobRow.id.in_(job_ids)))
             await session.commit()
 
     async def count_by_status(self) -> dict[str, int]:
