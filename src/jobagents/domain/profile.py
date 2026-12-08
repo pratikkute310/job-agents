@@ -14,7 +14,7 @@ class Profile(BaseModel):
     title_include: list[str]
     # ...and none of these, or the job is dropped.
     title_exclude: list[str]
-    my_years: int
+    my_years: float  # e.g. 3.5
     # Drop jobs asking for more than my_years + max_years_gap.
     max_years_gap: int = 2
     # Cosine similarity between the job and the best resume.
