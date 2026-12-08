@@ -6,13 +6,22 @@ from typing import Any
 from urllib.parse import urlparse
 
 import boto3
+from botocore.exceptions import ClientError
 
 
 def read_text(uri: str) -> str:
-    """Read a UTF-8 file (with or without the BOM Excel adds) from a local path or `s3://bucket/key`."""
+    """Read a UTF-8 file (with or without the BOM Excel adds) from a local path or `s3://bucket/key`.
+
+    A missing file raises FileNotFoundError in both cases.
+    """
     if uri.startswith("s3://"):
         parsed = urlparse(uri)
-        body = boto3.client("s3").get_object(Bucket=parsed.netloc, Key=parsed.path.lstrip("/"))
+        try:
+            body = boto3.client("s3").get_object(Bucket=parsed.netloc, Key=parsed.path.lstrip("/"))
+        except ClientError as error:
+            if error.response["Error"]["Code"] == "NoSuchKey":
+                raise FileNotFoundError(uri) from error  # same error as a missing local file
+            raise
         data: bytes = body["Body"].read()
         return data.decode("utf-8-sig")
     return Path(uri).read_text(encoding="utf-8-sig")

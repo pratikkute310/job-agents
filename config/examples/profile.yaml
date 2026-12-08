@@ -8,14 +8,15 @@ include_remote_india: false
 # A job title must contain one of these (case-insensitive) to be considered
 title_include: [python, backend, "ai engineer", "ml engineer", genai, llm]
 # ...and none of these
-title_exclude: [intern, principal, director, sales, android, ios]
+title_exclude: [intern, internship, principal, director, sales, android, ios]
 
 my_years: 3
 max_years_gap: 2          # drop jobs asking for more than my_years + this
 
-# Cosine similarity between job text and your best resume
-instant_min_similarity: 0.60   # at or above: instant Telegram alert
-digest_min_similarity: 0.45    # at or above: goes into the twice-daily digest
+# Cosine similarity between job text and your closest resume (bge-small scores
+# real jobs between about 0.54 and 0.75, so small steps matter)
+instant_min_similarity: 0.62   # at or above, with a title_include word: instant Telegram alert
+digest_min_similarity: 0.68    # other titles need this much to reach the twice-daily digest
 
 timezone: Asia/Kolkata
 quiet_start: "23:00"      # instant alerts become digest items until quiet_end
