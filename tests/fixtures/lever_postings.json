@@ -1,0 +1,27 @@
+[
+  {
+    "id": "5c1a2b3c-0001-4d5e-8f90-123456789abc",
+    "text": "Full Stack Engineer",
+    "categories": {
+      "commitment": "Full-time",
+      "team": "Engineering",
+      "location": "Bengaluru",
+      "allLocations": ["Bengaluru", "Pune"]
+    },
+    "hostedUrl": "https://jobs.lever.co/acme/5c1a2b3c-0001-4d5e-8f90-123456789abc",
+    "createdAt": 1796551200000,
+    "descriptionPlain": "Node.js, React and AWS. 2-4 years of experience."
+  },
+  {
+    "id": "5c1a2b3c-0002-4d5e-8f90-123456789abc",
+    "text": "Backend Engineer, Payments",
+    "categories": {
+      "commitment": "Full-time",
+      "team": "Payments",
+      "location": "Hyderabad"
+    },
+    "hostedUrl": "https://jobs.lever.co/acme/5c1a2b3c-0002-4d5e-8f90-123456789abc",
+    "createdAt": 1796373000000,
+    "descriptionPlain": "Java and Kafka."
+  }
+]
