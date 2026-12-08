@@ -8,7 +8,7 @@ import pytest
 import respx
 
 from jobagents.handlers import alerter
-from jobagents.integrations import aws
+from jobagents.integrations import aws, telegram
 from jobagents.storage.alertstore import AlertStore
 
 TOKEN = "123:secret-token"
@@ -53,9 +53,11 @@ def env(state_table, tmp_path, monkeypatch):
     monkeypatch.setattr(alerter, "FastEmbedder", SameVectorEmbedder)
     alerter._components.cache_clear()
     aws.get_param.cache_clear()
+    telegram.telegram_client.cache_clear()
     yield state_table
     alerter._components.cache_clear()
     aws.get_param.cache_clear()
+    telegram.telegram_client.cache_clear()
 
 
 def record(job, message_id="m1"):

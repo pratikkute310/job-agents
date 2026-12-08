@@ -5,9 +5,12 @@ URL left out, and httpx's own request log (which prints URLs) is kept quiet.
 """
 
 import logging
+from functools import cache
 from typing import Any
 
 import httpx
+
+from jobagents.integrations.aws import get_param
 
 TIMEOUT_SECONDS = 10.0
 
@@ -58,6 +61,17 @@ class TelegramClient:
             raise TelegramError(f"{method} failed: {type(error).__name__}") from None
         if not response.is_success:
             raise TelegramError(f"{method} failed: {response.status_code} {_description(response)}")
+
+
+@cache
+def telegram_client(dry_run: bool, token_param: str, chat_id_param: str) -> TelegramClient:
+    """The client for the configured bot and chat, built once per warm container.
+
+    A dry run needs no secrets: it reads nothing from SSM and only logs.
+    """
+    if dry_run:
+        return TelegramClient("", "", dry_run=True)
+    return TelegramClient(get_param(token_param), get_param(chat_id_param), dry_run=False)
 
 
 def _description(response: httpx.Response) -> str:

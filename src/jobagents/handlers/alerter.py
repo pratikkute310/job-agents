@@ -17,8 +17,8 @@ from jobagents.alerts.formatting import format_job_alert
 from jobagents.core import metrics
 from jobagents.core.settings import Settings
 from jobagents.domain.models import Job
-from jobagents.integrations.aws import dynamo_table, get_param
-from jobagents.integrations.telegram import TelegramClient
+from jobagents.integrations.aws import dynamo_table
+from jobagents.integrations.telegram import TelegramClient, telegram_client
 from jobagents.ml.embeddings import FastEmbedder
 from jobagents.storage.alertstore import AlertStore
 from jobagents.storage.config import load_profile, load_resumes
@@ -66,14 +66,10 @@ def _components(
     """Built once per warm container: loading the model and embedding resumes is the slow part."""
     profile = load_profile(config_uri)
     resumes = load_resumes(config_uri, profile)
-    if dry_run:
-        telegram = TelegramClient("", "", dry_run=True)  # no secrets needed to only log
-    else:
-        telegram = TelegramClient(get_param(token_param), get_param(chat_id_param), dry_run=False)
     return _Components(
         filter=FastFilter(profile, resumes, FastEmbedder(model_dir)),
         store=AlertStore(dynamo_table(state_table)),
-        telegram=telegram,
+        telegram=telegram_client(dry_run, token_param, chat_id_param),
     )
 
 
