@@ -206,7 +206,7 @@ def test_parse_workday_posted():
     - `target_cities: list[str] = ["pune","bangalore","hyderabad"]`
     - `include_remote_india: bool = False`
     - `title_include: list[str]`, `title_exclude: list[str]`
-    - `my_years: int`, `max_years_gap: int = 2`
+    - `my_years: float` (decimals like 3.5 allowed), `max_years_gap: int = 2`
     - `instant_min_similarity: float = 0.60`, `digest_min_similarity: float = 0.45`
     - `timezone: str = "Asia/Kolkata"`, `quiet_start: time = time(23,0)`, `quiet_end: time = time(7,0)`
     - `resumes: dict[str, str]` (name → path relative to the config root)

@@ -12,3 +12,8 @@ def test_capitalised_target_city_still_matches_its_aliases():
     )
     assert match_city("Bengaluru, Karnataka, India", p.target_cities, False) == "bangalore"
     assert match_city("Pune, India", p.target_cities, False) == "pune"
+
+
+def test_years_of_experience_can_be_a_decimal():
+    p = Profile(title_include=[], title_exclude=[], my_years=3.5, resumes={})
+    assert p.my_years == 3.5
