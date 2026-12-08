@@ -21,8 +21,8 @@ Design: [docs/architecture/design.md](docs/architecture/design.md) · Decisions:
 
 | # | Milestone | State |
 |---|---|---|
-| M0 | Clean slate: Postgres, migrations, settings, `jobagents` CLI, bot with `/status` | in review |
-| M1 | Find and score: `/find <prompt>` returns scored jobs | next ([plan](docs/plans/v4-m0-m1-find-and-score.md)) |
+| M0 | Clean slate: Postgres, migrations, settings, `jobagents` CLI, bot with `/status` | done ([PR #9](https://github.com/pratikkute310/job-agents/pull/9)) |
+| M1 | Find and score: `/find <prompt>` returns scored jobs; saved searches twice a day | done, in review ([plan](docs/plans/v4-m0-m1-find-and-score.md)) |
 | M2 | Tailored resume PDFs and approval cards | planned |
 | M3 | Applying to Greenhouse, Lever and Ashby | planned |
 | M4 | Referral people, emails and outreach | planned |
@@ -56,8 +56,25 @@ Requires Python 3.12, [uv](https://docs.astral.sh/uv/) and Docker Desktop. Full 
 docker compose up -d db      # Postgres with pgvector on port 5433
 uv sync                      # create .venv and install everything
 Copy-Item .env.example .env  # then add your Telegram bot token and chat id
+ant auth login               # Claude access (or an API key in .env); see the setup guide
 uv run jobagents run         # start the bot; send it /status on Telegram
 ```
+
+## Using it
+
+On Telegram, type what you want, for example *backend Node.js or Java roles in Pune or Bangalore, 3–5 years*. The bot answers "🔎 Searching…" and a minute or two later sends the new jobs that fit you best (fit 70 or more), each linking to its apply page, with why it fits and how many of the job's keywords your resume covers.
+
+| Command | What it does |
+|---|---|
+| `/find <what>` | the same as typing it |
+| `/save` | rerun your last search every day at 09:00 and 18:00 (IST); you only hear about new jobs |
+| `/searches` | list saved searches |
+| `/unsave <id>` | stop one |
+| `/status` | jobs stored, Claude spend this month against the cap, saved searches |
+
+From a terminal, `uv run jobagents find "backend Node.js roles in Pune, 3–5 years"` prints the same list; `--send` also posts it to Telegram.
+
+A search costs a cent or two: one Claude Haiku call reads your prompt and at most 40 calls score the closest jobs, after a free local model has dropped the rest. Claude calls stop for the month at `llm_monthly_budget_usd` in `profile.yaml` ($20 by default).
 
 Before every push: `uv run poe check` (lint, format, types, architecture layers, tests; what CI runs).
 

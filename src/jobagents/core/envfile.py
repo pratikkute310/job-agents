@@ -25,6 +25,8 @@ def load_env_file(path: Path) -> dict[str, str]:
 
 
 def apply_env_file(path: Path) -> None:
-    """Put the file's values into os.environ, never overriding a variable that's already set."""
+    """Put the file's values into os.environ, never overriding a variable that's already set.
+    An empty value (`KEY=`) means "not set": the variable is left alone."""
     for key, value in load_env_file(path).items():
-        os.environ.setdefault(key, value)
+        if value:
+            os.environ.setdefault(key, value)
