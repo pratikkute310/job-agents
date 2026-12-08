@@ -2,6 +2,7 @@
 
 from functools import cache
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlparse
 
 import boto3
@@ -23,3 +24,13 @@ def get_param(name: str) -> str:
     response = boto3.client("ssm").get_parameter(Name=name, WithDecryption=True)
     value: str = response["Parameter"]["Value"]
     return value
+
+
+def dynamo_table(name: str) -> Any:
+    """A DynamoDB table resource (boto3 is untyped here, hence Any)."""
+    return boto3.resource("dynamodb").Table(name)
+
+
+def sqs_client() -> Any:
+    """An SQS client (boto3 is untyped here, hence Any)."""
+    return boto3.client("sqs")
