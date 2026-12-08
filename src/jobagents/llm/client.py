@@ -70,10 +70,7 @@ class AnthropicLlm:
         max_tokens: int = 4000,
     ) -> T:
         now = self._clock()
-        month_start = now.astimezone(self._tz).replace(
-            day=1, hour=0, minute=0, second=0, microsecond=0
-        )
-        spent = await self._calls.spent_since(month_start)
+        spent = await self._calls.spent_since(month_start(now, self._tz))
         if spent >= self._budget:
             raise BudgetExceeded(
                 f"Claude spend this month is ${spent:.2f}, at the ${self._budget:.2f} cap"
@@ -94,6 +91,11 @@ class AnthropicLlm:
         if not isinstance(parsed, output):
             raise LlmError(f"{task}: no structured answer (stop reason {response.stop_reason})")
         return parsed
+
+
+def month_start(now: datetime, tz: ZoneInfo) -> datetime:
+    """Midnight on the 1st of `now`'s month, in `tz`: the monthly budget resets then."""
+    return now.astimezone(tz).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
 
 def _usage(model: str, usage: Any) -> LlmUsage:

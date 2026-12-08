@@ -56,6 +56,7 @@ class ScoredJob(BaseModel):
 class SearchOutcome(BaseModel):
     search_id: int
     filters: SearchFilters
+    min_fit_score: int  # the shortlist's threshold
     found: int
     new: int
     kept: int
@@ -118,6 +119,7 @@ async def run_search(
     return SearchOutcome(
         search_id=state["search_id"],
         filters=state["filters"],
+        min_fit_score=deps.profile.min_fit_score,
         found=len(state["found"]),
         new=len(state["new"]),
         kept=len(state["kept"]),

@@ -12,7 +12,10 @@ async def test_run_forever_returns_when_stop_is_set_even_mid_long_poll(fake_tele
         engine=None,
         sessions=None,
         telegram=fake_telegram,
-        jobs=None,
+        http=None,
+        anthropic=None,
+        services=None,
+        profile=None,
     )
     stop = asyncio.Event()
     asyncio.get_running_loop().call_later(0.05, stop.set)
