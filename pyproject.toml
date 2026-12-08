@@ -12,6 +12,7 @@ dependencies = [
     "anthropic>=2.18.0",
     "fastembed>=0.9",
     "httpx>=0.29",
+    "langgraph>=1.2.25",
     "numpy>=2.5",
     "pgvector>=0.5.1",
     "psycopg[binary]>=3.2",

@@ -30,12 +30,13 @@ class Scorer:
             raise ValueError("the scorer needs at least one resume")
         self._llm = llm
         self._resumes = resumes
+        self.model = HAIKU  # recorded with each score
         self._system = _system(resumes)
 
     async def score(self, job: StoredJob) -> JobScore:
         out = await self._llm.parse(
             task="score",
-            model=HAIKU,
+            model=self.model,
             system=self._system,
             user=_job_text(job),
             output=ScoreOutput,
